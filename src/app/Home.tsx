@@ -21,11 +21,11 @@ export function Home() {
   const needs = nudges.filter((nudge) => !nudge.id.startsWith("day/") && !(days && nudge.taskId && mine.some((task) => task.id === nudge.taskId)));
   const shown = projects.filter((project) => !project.archived).slice(-6).reverse();
   const numbers: [label: string, count: number, page: Page, bad?: boolean][] = [
-    ["My open tasks", mine.length, "tasks"],
-    ["Due today", mine.filter((task) => task.dueDate === today()).length, "tasks"],
     ["My overdue", mine.filter(isOverdue).length, "tasks", true],
+    ["Due today", mine.filter((task) => task.dueDate === today()).length, "tasks"],
+    ["My open tasks", mine.length, "tasks"],
   ];
-  if (manager) numbers.push(["Waiting for approval", waiting.length, "reports"], ["Overdue in the team", late.length, "reports", true]);
+  if (manager) numbers.unshift(["Waiting for approval", waiting.length, "reports"], ["Overdue in the team", late.length, "reports", true]);
   return (
     <>
       <div className="home-head">
@@ -57,7 +57,17 @@ export function Home() {
           </a>
         ))}
       </div>
-      <QuickTask />
+      {/* Most urgent first: what others wait for, then the team, then own work, then reference. */}
+      {owner && !members.length && (
+        <section className="card">
+          <h3>Start here</h3>
+          <p className="muted">Add your team, then create a project and give out the first tasks.</p>
+          <button className="secondary-button" type="button" onClick={() => open({ kind: "invite" })}>
+            <UserPlus size={16} />
+            Add employee
+          </button>
+        </section>
+      )}
       {!manager && <MyDay />}
       {needs.length > 0 && (
         <section className="card start-with">
@@ -80,22 +90,19 @@ export function Home() {
           <TeamDay days={days} date={today()} />
         </section>
       )}
-      {manager && <MyDay />}
-      {owner && !members.length && (
-        <section className="card">
-          <h3>Start here</h3>
-          <p className="muted">Add your team, then create a project and give out the first tasks.</p>
-          <button className="secondary-button" type="button" onClick={() => open({ kind: "invite" })}>
-            <UserPlus size={16} />
-            Add employee
-          </button>
-        </section>
-      )}
       {waiting.length > 0 && (
         <section className="card">
           <TaskTable showProject groups={[{ id: "review", name: "Waiting for your approval", tasks: sortByDueDate(waiting) }]} />
         </section>
       )}
+      {late.length > 0 && (
+        <section className="card">
+          <TaskTable showProject groups={[{ id: "late", name: "Overdue in the team", tasks: sortByDueDate(late).slice(0, 12) }]} />
+          {late.length > 12 && <p className="muted">And {late.length - 12} more. See Reports.</p>}
+        </section>
+      )}
+      {manager && <MyDay />}
+      <QuickTask />
       <section className="card">
         <TaskTable showProject groups={[{ id: "mine", name: "My open tasks", tasks: sortByDueDate(mine).slice(0, 12), empty: "Nothing open. Enjoy the quiet." }]} />
         {mine.length > 12 && (
@@ -104,17 +111,11 @@ export function Home() {
           </a>
         )}
       </section>
-      {late.length > 0 && (
-        <section className="card">
-          <TaskTable showProject groups={[{ id: "late", name: "Overdue in the team", tasks: sortByDueDate(late).slice(0, 12) }]} />
-          {late.length > 12 && <p className="muted">And {late.length - 12} more. See Reports.</p>}
-        </section>
-      )}
-      <Notepad />
       <section className="card">
         <h3>Recent projects</h3>
         {shown.length ? <ProjectCards projects={shown} /> : <p className="muted">No projects yet.</p>}
       </section>
+      <Notepad />
     </>
   );
 }
