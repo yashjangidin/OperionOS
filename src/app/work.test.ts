@@ -1,9 +1,11 @@
 // npm test
 import assert from "node:assert/strict";
 import { marks, search, taskWords } from "./find.ts";
-import { doneToday, fresh, nudges, sumUp } from "./nudge.ts";
-import type { Automation, Field, Member, Project, Task } from "./types.ts";
-import { addDays, addMonth, canDeleteTask, canEditTask, nextDay, nextRound, today } from "./utils.ts";
+import { suggest, sumDay } from "./plan.ts";
+import { doneToday, fresh, nudges, sumUp, uninformed } from "./nudge.ts";
+import { readDate, readLine } from "./quick.ts";
+import type { Automation, Client, Day, Field, Member, Project, Task } from "./types.ts";
+import { addDays, addMonth, canDeleteTask, canEditTask, firstName, nextDay, nextRound, today } from "./utils.ts";
 import { automationPatch, columnsFor, criticalPath, descendants, fieldNumber, fieldText, filterTasks, formula, goalProgress, groupTasks, importRows, makesLoop, matching, nest, NO_FILTER, openBlockers, orderBefore, parseCsv, pushedDates, readDay, sortTasks, stageOf, timeInStages } from "./work.ts";
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({ id, title: id, description: "", employeeIds: ["emp"], createdBy: "boss", assignedDate: "", dueDate: "", status: "assigned", priority: "medium", projectId: "p", sectionId: "", isPrivate: false, createdAt: 1000, ...extra });
@@ -132,6 +134,69 @@ assert.throws(() => importRows([["x"]]), /Task name/);
   assert.equal(doneToday(list, "emp", noon), 1);
   assert.equal(fresh(see(emp), { "task/late/3": today() }, noon).length, 4); // told once a day
   assert.equal(fresh(see(emp), {}, new Date(`${today()}T23:30:00`).getTime()).length, 0); // not at night
+}
+
+// The day, clients and stuck work
+{
+  const at = (hour: number) => new Date(2026, 11, 24, hour).getTime(); // a Thursday
+  const boss = { id: "boss", name: "Boss", role: "employer" } as Member;
+  const emp = { id: "emp", name: "Asha Rao", role: "employee" } as Member;
+  const list = [task("a", { status: "ongoing" }), task("b", { dueDate: "2026-12-24" }), task("c", { dueDate: "2026-12-30" }), task("r", { status: "review" })];
+  const day: Day = { id: "d", by: "emp", date: "2026-12-24", plan: ["a", "b"], startedAt: 1 };
+  const see = (user: Member, hour: number, days: Day[] | null, extra = {}) =>
+    nudges({ user, employerId: "boss", tasks: list, projects: [], reminders: [], timer: null, nameOf: () => "Asha Rao", now: at(hour), days, members: [emp], ...extra }).map((item) => item.id).filter((id) => !id.startsWith("task/"));
+  assert.deepEqual(see(emp, 10, null), []); // not loaded yet: quiet
+  assert.deepEqual(see(emp, 8, []), []);
+  assert.deepEqual(see(emp, 10, []), ["day/start"]);
+  assert.deepEqual(see(emp, 10, [day]), []);
+  assert.deepEqual(see(emp, 19, [day]), ["day/end"]);
+  assert.deepEqual(see(emp, 19, [{ ...day, endedAt: 2 }]), []);
+  assert.deepEqual(see(boss, 12, []), ["day/team"]);
+  assert.deepEqual(see(boss, 12, [day]), []);
+  assert.deepEqual(see(boss, 12, [{ ...day, stuck: { a: { text: "No files", at: 1 } } }]), ["stuck/a"]);
+  assert.deepEqual(see(emp, 12, [{ ...day, stuck: { a: { text: "No files", at: 1 } } }]), []);
+  const client = { id: "c1", name: "Acme", status: "active" } as Client;
+  const site = { id: "p", name: "Site", clientId: "c1" } as Project;
+  const work = [task("x", { projectId: "p" })];
+  assert.equal(uninformed([client], [site], work).length, 1);
+  assert.equal(uninformed([{ ...client, informedAt: Date.now() }], [site], work).length, 0);
+  assert.equal(uninformed([{ ...client, status: "paused" }], [site], work).length, 0);
+  assert.equal(uninformed([client], [site], []).length, 0);
+
+  assert.deepEqual(suggest(list, "emp", "2026-12-24").picked.sort(), ["a", "b"]);
+  assert.deepEqual(suggest([list[2]], "emp", "2026-12-24").picked, ["c"]); // nothing pressing: the next ones
+  const sum = (part: Partial<Day> | null, tasks = list) => {
+    const { state, done, total } = sumDay(part ? { ...day, ...part } : undefined, tasks, "emp", "2026-12-24");
+    return [state, done, total];
+  };
+  assert.deepEqual(sum(null), ["waiting", 0, 0]);
+  assert.deepEqual(sum({}), ["working", 0, 2]);
+  assert.deepEqual(sum({ stuck: { a: { text: "?", at: 1 } } }), ["stuck", 0, 2]);
+  assert.deepEqual(sum({ stuck: { r: { text: "?", at: 1 } }, plan: ["r"] }), ["free", 1, 1]); // handed in: not stuck any more
+  assert.deepEqual(sum({ endedAt: 2, finished: 5 }), ["closed", 5, 5]);
+  assert.deepEqual(sum({ plan: ["a"] }, [...list, task("x", { status: "completed", completedAt: at(9) })]), ["working", 1, 2]);
+}
+
+assert.equal(firstName("Dr Rao"), "Dr Rao");
+assert.equal(firstName("Asha Rao"), "Asha");
+
+// One typed line
+{
+  const people = [{ id: "m", name: "Meera Shah" }, { id: "r1", name: "Rahul Jain" }, { id: "r2", name: "Rahul Sen" }];
+  const projects = [{ id: "web", name: "Website redesign" }, { id: "soc", name: "Social media" }];
+  const read = (text: string) => readLine(text, { people, projects, userId: "me" });
+  assert.deepEqual(read("Logo for Acme tomorrow @meera #website !high"), { title: "Logo for Acme", employeeIds: ["m"], projectId: "web", priority: "high", dueDate: addDays(today(), 1) });
+  assert.deepEqual(read("@rahul call back"), { title: "@rahul call back", employeeIds: [], projectId: "", dueDate: "" }); // two Rahuls
+  assert.deepEqual(read("Call @rahuljain @me").employeeIds, ["r1", "me"]);
+  assert.equal(read("Monday report").title, "Monday report");
+  assert.equal(read("today").title, "today"); // a date alone stays the name
+  assert.equal(read("Send logo by friday to client").title, "Send logo to client");
+  assert.equal(readDate("friday", "2026-12-24"), "2026-12-25");
+  assert.equal(readDate("thursday", "2026-12-24"), "2026-12-31");
+  assert.equal(readDate("5 jan", "2026-12-24"), "2027-01-05");
+  assert.equal(readDate("dec 31", "2026-12-24"), "2026-12-31");
+  assert.equal(readDate("31 feb", "2026-12-24"), "");
+  assert.equal(readDate("in 3 days", "2026-12-30"), "2027-01-02");
 }
 
 // Search

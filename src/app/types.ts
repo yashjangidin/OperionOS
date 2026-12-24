@@ -123,6 +123,8 @@ export type Card = { id: string; kind: string; title: string; projectId: string;
 export type Dashboard = { id: string; name: string; cards: Card[]; createdAt: number };
 export type SavedView = { id: string; name: string; kind: string; scope: string; shared: boolean; by: string; config: string; createdAt: number }; // config = JSON of ViewConfig
 export type Prefs = { favorites?: string[]; notepad?: string; readAt?: Record<string, number>; closed?: string[] };
+// One person's working day; id = date_person. Task names are left out, because a plan can hold private tasks.
+export type Day = { id: string; by: string; date: string; plan?: string[]; stuck?: Record<string, { text: string; at: number }>; startedAt?: number; endedAt?: number; finished?: number; note?: string };
 export type Timer = { taskId: string; taskTitle: string; projectId: string; startedAt: number };
 export type Reminder = { id: string; text: string; at: number; taskId: string; by: string; createdAt: number };
 export type Channel = { id: string; name: string; open: boolean; memberIds: string[]; projectId?: string; by: string; lastAt: number; lastBy: string; createdAt: number };
@@ -147,6 +149,7 @@ export type Client = {
   access: { label: string; username: string; kept: string }[]; // kept = where the password is, never the password
   fields: { label: string; value: string }[];
   createdAt: number;
+  informedAt?: number; // the last update written for them
 };
 
 export type TemplateTask = { title: string; description: string; days: number; subtasks: string[] };

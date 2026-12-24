@@ -24,9 +24,9 @@ import {
   type QueryConstraint,
   type WriteBatch,
 } from "firebase/firestore";
-import type { Article, AuditEntry, BoardItem, Channel, Client, FeedItem, Member, Message, Notice, Prefs, Project, Role, StoredFile, Task, Template, TimeEntry, Timer, Workspace } from "../app/types";
+import type { Article, AuditEntry, BoardItem, Channel, Client, Day, FeedItem, Member, Message, Notice, Prefs, Project, Role, StoredFile, Task, Template, TimeEntry, Timer, Workspace } from "../app/types";
 import { plainText } from "../app/richText";
-import { COLORS, isoDay, newId } from "../app/utils";
+import { COLORS, isoDay, newId, today } from "../app/utils";
 import { db } from "./firebaseAuth";
 
 type Fail = (error: Error) => void;
@@ -150,6 +150,14 @@ export const watchShared = <T extends { id: string; createdAt: number }>(who: Wh
 export const watchOwn = <T>(who: Who, kind: "reminders", onData: (items: T[]) => void, onError: Fail) => watchList<T>(query(list(who.ws, kind), where("by", "==", who.id)), onData, onError);
 export const watchPrefs = (who: Who, onData: (prefs: Prefs) => void, onError: Fail) => watchDoc<Prefs>(doc(list(who.ws, "prefs"), who.id), (data) => onData(data ?? {}), onError);
 export const savePrefs = (who: Who, patch: Prefs) => setDoc(doc(list(who.ws, "prefs"), who.id), patch, { merge: true });
+
+// Working days: managers see everyone's, others their own.
+export const watchDays = (who: Who, everyone: boolean, date: string, onData: (days: Day[]) => void, onError: Fail) =>
+  watchList<Day>(query(list(who.ws, "days"), ...(everyone ? [] : [where("by", "==", who.id)]), where("date", "==", date)), onData, onError);
+export const saveDay = (who: Who, patch: Omit<Partial<Day>, "id" | "by" | "date" | "stuck">) => setDoc(dayRef(who), { ...patch, by: who.id, date: today(), updatedAt: serverTimestamp() }, { merge: true });
+export const setStuck = (who: Who, taskId: string, text: string) =>
+  setDoc(dayRef(who), { stuck: { [taskId]: text ? { text, at: Date.now() } : deleteField() }, by: who.id, date: today(), updatedAt: serverTimestamp() }, { merge: true });
+const dayRef = (who: Who) => doc(list(who.ws, "days"), `${today()}_${who.id}`);
 
 // One running timer per person, the same on every device.
 const timerRef = (who: Who) => doc(list(who.ws, "timers"), who.id);
@@ -413,6 +421,7 @@ export async function saveClient(who: Who, { id, ...data }: Client, projectIds: 
   addAudit(batch, who, `${changed ? "Changed" : "Added"} the client ${data.name}`);
   await batch.commit();
 }
+export const markInformed = (who: Who, clientId: string) => updateDoc(doc(list(who.ws, "clients"), clientId), { informedAt: Date.now(), updatedAt: serverTimestamp() });
 export async function deleteClient(who: Who, client: Client, projectIds: string[]) {
   const batch = writeBatch(db!);
   batch.delete(doc(list(who.ws, "clients"), client.id));

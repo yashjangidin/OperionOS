@@ -7,8 +7,9 @@ import { go } from "./route";
 import { TaskTable } from "./TaskTable";
 import type { Client, ClientStatus } from "./types";
 import { Meter, Modal, PageHead, RichEditor, RichText, useSubmit } from "./ui";
+import { uninformed } from "./nudge";
 import { useProgress } from "./useProgress";
-import { clientUpdate, editedFields, field, isOverdue, newId, plural, safeUrl, sortByDueDate } from "./utils";
+import { clientUpdate, editedFields, field, formatDate, isOverdue, isoDay, newId, plural, safeUrl, sortByDueDate } from "./utils";
 
 const STATUS: Record<ClientStatus, string> = { onboarding: "Onboarding", active: "Active", paused: "Paused", ended: "Ended" };
 
@@ -19,6 +20,7 @@ export default function Clients({ id }: { id: string }) {
   const client = clients.find((item) => item.id === id);
   if (client) return <ClientPage client={client} />;
   const query = text.trim().toLowerCase();
+  const waiting = uninformed(clients, projects, tasks);
   const shown = clients.filter(
     (item) =>
       (!status || item.status === status) &&
@@ -53,6 +55,7 @@ export default function Clients({ id }: { id: string }) {
                 <span className="chip">{STATUS[item.status]}</span>
                 <strong>{item.name}</strong>
                 <small>{[item.contactName, plural(own.length, "project"), `${openTasks.length} open`].filter(Boolean).join(" · ")}</small>
+                {waiting.includes(item) && <small className="overdue">{item.informedAt ? `Last update ${formatDate(isoDay(new Date(item.informedAt)))}` : "No update sent yet"}</small>}
               </a>
             );
           })}
@@ -76,8 +79,8 @@ function ClientPage({ client }: { client: Client }) {
       <p className="crumb">
         <a href="#/clients">Clients</a>
       </p>
-      <PageHead title={client.name} note={STATUS[client.status]}>
-        <button className="secondary-button" type="button" onClick={() => open({ kind: "message", title: `Update for ${client.name}`, phone: client.phone, text: clientUpdate(client, work, workspace.companyName) })}>
+      <PageHead title={client.name} note={[STATUS[client.status], client.informedAt && `last update ${formatDate(isoDay(new Date(client.informedAt)))}`].filter(Boolean).join(", ")}>
+        <button className="secondary-button" type="button" onClick={() => open({ kind: "message", title: `Update for ${client.name}`, phone: client.phone, text: clientUpdate(client, work, workspace.companyName), clientId: client.id })}>
           <MessageCircle size={16} />
           WhatsApp update
         </button>

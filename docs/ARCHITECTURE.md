@@ -9,6 +9,7 @@ React single-page app (Vite, TypeScript). `src/main.tsx` mounts `src/app/Workspa
 | Shell, pages, dialogs | `src/app/WorkspaceApp.tsx` |
 | Addresses (`#/project/ID/board?task=ID`, `?find=words` = search over the page) | `src/app/route.ts` |
 | Search inside the page; the matching itself (pure, tested) | `src/app/Search.tsx`, `find.ts` |
+| My day, wrap-up, Team today, the one-line task box; their logic (pure, tested) | `src/app/Day.tsx`, `plan.ts`, `quick.ts` |
 | What needs attention now (pure, tested); Opi the helper; notifications of the computer | `src/app/nudge.ts`, `Helper.tsx`, `alerts.ts`, `static/sw.js` |
 | Live data for the signed-in person | `src/app/useSession.ts` |
 | Every database read and write | `src/services/workspace.ts` |
@@ -23,7 +24,7 @@ React single-page app (Vite, TypeScript). `src/main.tsx` mounts `src/app/Workspa
 
 `operionProfiles/{uid}` is a person. `operionWorkspaces/{ws}` holds only company facts. Everything else is below it, one document per item:
 
-`tasks` (with `feed` and `files`), `projects` (with `files`), `spaces`, `fields`, `views`, `goals`, `dashboards`, `automations`, `forms`, `channels` (with `messages`), `whiteboards`, `clients`, `templates`, `articles` (Docs), `time`, `timers`, `reminders`, `prefs`, `notifications`, `audit`.
+`tasks` (with `feed` and `files`), `projects` (with `files`), `spaces`, `fields`, `views`, `goals`, `dashboards`, `automations`, `forms`, `channels` (with `messages`), `whiteboards`, `clients`, `templates`, `articles` (Docs), `time`, `timers`, `reminders`, `days` (one per person and date: planned task ids, where they are stuck, the evening note), `prefs`, `notifications`, `audit`.
 
 - The owner is the `ownerEmail` on the workspace, never a role written in a profile.
 - A task's `status` is one of four groups (assigned, ongoing, review, completed) or `trashed`. A project's own statuses sit on top as `stageId`.

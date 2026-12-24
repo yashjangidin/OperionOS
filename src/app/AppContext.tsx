@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { Who } from "../services/workspace";
 import type { Nudge } from "./nudge";
-import type { Client, Member, Project, Section, Space, Task, Template } from "./types";
+import type { Client, Day, Member, Project, Section, Space, Task, Template } from "./types";
 import type { SessionData } from "./useSession";
 
 export type Dialog =
@@ -9,13 +9,14 @@ export type Dialog =
   | { kind: "project"; project?: Project; clientId?: string; templateId?: string; spaceId?: string }
   | { kind: "client"; client?: Client }
   | { kind: "template"; template?: Template }
-  | { kind: "message"; title: string; phone: string; text: string }
+  | { kind: "message"; title: string; phone: string; text: string; clientId?: string }
+  | { kind: "wrap" }
   | { kind: "import"; project: Project }
   | { kind: "stages"; project: Project }
   | { kind: "fields"; projectId: string }
   | { kind: "space"; space?: Space }
   | { kind: "reminder"; taskId?: string; text?: string }
-  | { kind: "task"; projectId: string | null | undefined; parentId?: string; dueDate?: string; title?: string }; // null = private, undefined = ask for the project
+  | { kind: "task"; projectId: string | null | undefined; parentId?: string; dueDate?: string; title?: string; employeeIds?: string[] }; // null = private, undefined = ask for the project
 
 export type AppValue = SessionData & {
   who: Who;
@@ -32,6 +33,7 @@ export type AppValue = SessionData & {
   writeTask: (task: Task, patch: Partial<Task>) => Promise<void>; // for forms, which wait for the result
   askDeleteTask: (task: Task) => void;
   askDeleteProject: (project: Project) => void;
+  days: Day[] | null; // today: everyone's for managers, one's own for others; null = not loaded
   nudges: Nudge[]; // what needs attention, without what was hidden for now
   later: (nudge: Nudge, hours: number) => void; // hides one for a while, on this device
   putOff: number; // how many are hidden now

@@ -11,6 +11,7 @@ import { go, type Page, routeHash } from "./route";
 import { columnTotal, dragTask, droppedTask, type TaskGroup, TaskTable, useMove } from "./TaskTable";
 import type { FeedItem, Project, SavedView, Section, Task } from "./types";
 import { Avatar, download, Loading, Menu, Modal, onBlank, useSubmit, useWatch } from "./ui";
+import { readLine } from "./quick";
 import { canChangeStatus, csv, field, formatDate, hours, isOverdue, isoDay, newId, plural, timeAgo, today } from "./utils";
 import { columnsFor, DEFAULT_STAGES, fieldsFor, fieldText, filterTasks, type GroupBy, groupTasks, nest, NO_FILTER, NUMERIC, openBlockers, sortTasks, stageOf, type TaskFilter, type TaskSort, TYPES } from "./work";
 
@@ -195,7 +196,7 @@ export function TaskViews(props: Scope) {
 
 function View({ kind, saved, scope, tasks, projects, project, page, id, onDeleteSection, children }: Scope & { kind: Kind; saved?: SavedView; scope: string }) {
   const app = useApp();
-  const { who, user, manager, fields, members, nameOf, run, confirm } = app;
+  const { who, user, people, manager, fields, members, nameOf, run, confirm } = app;
   const canGroup = kind === "list" || kind === "board" || kind === "table";
   const mayChange = saved && (saved.by === user.id || manager);
   const [toSave, setToSave] = useState<ViewConfig | null>(null);
@@ -245,6 +246,8 @@ function View({ kind, saved, scope, tasks, projects, project, page, id, onDelete
     manager && (project || config.group === "project") && !project?.archived
       ? (title: string, group: TaskGroup) => {
           const { custom, ...patch } = group.patch?.() ?? {};
+          const line = readLine(title, { people: people.filter((person) => person.active !== false), projects: [], userId: user.id });
+          if (line.title) Object.assign(patch, { title: line.title }, line.dueDate && { dueDate: line.dueDate }, line.priority && { priority: line.priority }, line.employeeIds.length && { employeeIds: line.employeeIds });
           return addTasks(app, [newTask(app, { title, projectId: project?.id ?? "", ...patch, ...(custom && Object.values(custom).some((value) => value !== null) ? { custom } : {}) })]);
         }
       : undefined;

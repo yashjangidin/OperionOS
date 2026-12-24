@@ -367,6 +367,23 @@ await allow("react to a comment", () => updateDoc(sub(boss, "tasks", "ap", "feed
 await deny("react and rewrite", () => updateDoc(sub(boss, "tasks", "ap", "feed", "x1"), { reactions: {}, text: "x" }));
 await allow("project with stages in a space", () => updateDoc(J(admin, "p1"), { spaceId: "k", folderId: "f", stages: [{ id: "s", name: "Doing", tone: 1, group: "ongoing" }], sprint: { start: "2026-12-01", end: "2026-12-14" } }));
 
+// A person's day
+const D = (db, n, date = "2026-12-24") => doc(db, "operionWorkspaces", ws, "days", `${date}_${n}`);
+const dayOf = (n, extra = {}) => ({ by: n, date: "2026-12-24", plan: ["t1"], startedAt: 1, updatedAt: serverTimestamp(), ...extra });
+await allow("own day", () => setDoc(D(emp, "emp"), dayOf("emp"), { merge: true }));
+await allow("stuck on a task", () => setDoc(D(emp, "emp"), { by: "emp", date: "2026-12-24", stuck: { t1: { text: "No files", at: 1 } }, updatedAt: serverTimestamp() }, { merge: true }));
+await allow("day closed", () => setDoc(D(emp, "emp"), dayOf("emp", { endedAt: 2, finished: 1, note: "ok" }), { merge: true }));
+await deny("day for someone else", () => setDoc(D(emp, "emp2"), dayOf("emp2")));
+await deny("own name on another's day", () => setDoc(D(emp, "emp2"), dayOf("emp")));
+await deny("boss rewrites a worker's day", () => setDoc(D(boss, "emp"), dayOf("emp"), { merge: true }));
+await deny("extra field in a day", () => setDoc(D(emp, "emp"), dayOf("emp", { salary: 1 })));
+await deny("very long note", () => setDoc(D(emp, "emp"), dayOf("emp", { note: "x".repeat(1001) })));
+await allow("own days today", () => list(emp, "days", where("by", "==", "emp"), where("date", "==", "2026-12-24")));
+await deny("worker reads everyone's day", () => list(emp, "days", where("date", "==", "2026-12-24")));
+await allow("managers read everyone's day", () => list(admin, "days", where("date", "==", "2026-12-24")));
+await deny("rival reads days", () => list(rival, "days", where("date", "==", "2026-12-24")));
+await deny("nobody deletes a day", () => deleteDoc(D(emp, "emp")));
+
 // Phone, and saves as big as the app makes them
 await allow("own phone", () => updateDoc(P(emp, "emp"), { phone: "+91 98765" }));
 await deny("very long phone", () => updateDoc(P(emp, "emp"), { phone: "1".repeat(40) }));

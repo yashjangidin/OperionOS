@@ -243,8 +243,8 @@ service cloud.firestore {
           return text(c.name, 120) && textOrEmpty(c.contactName, 100) && textOrEmpty(c.email, 200) && textOrEmpty(c.phone, 30) &&
             textOrEmpty(c.website, 500) && c.status in ['onboarding', 'active', 'paused', 'ended'] && textOrEmpty(c.notes, 20000) &&
             c.links is list && c.links.size() <= 30 && c.access is list && c.access.size() <= 30 &&
-            c.fields is list && c.fields.size() <= 30 && c.createdAt is number &&
-            c.keys().hasOnly(['name', 'contactName', 'email', 'phone', 'website', 'status', 'notes', 'links', 'access', 'fields', 'createdAt', 'updatedAt']);
+            c.fields is list && c.fields.size() <= 30 && c.createdAt is number && c.get('informedAt', 0) is number &&
+            c.keys().hasOnly(['name', 'contactName', 'email', 'phone', 'website', 'status', 'notes', 'links', 'access', 'fields', 'createdAt', 'updatedAt', 'informedAt']);
         }
         allow read: if isManager(ws);
         allow create, update: if isManager(ws) && validClient(request.resource.data);
@@ -332,6 +332,17 @@ service cloud.firestore {
           return request.resource.data.by == uid() && text(request.resource.data.text, 300) && request.resource.data.at is number &&
             request.resource.data.keys().hasOnly(['text', 'at', 'taskId', 'by', 'createdAt', 'updatedAt']);
         }
+      }
+      // Each person's own day. Managers read them all; task names stay out, only ids are saved.
+      match /days/{id} {
+        function validDay(d) {
+          return d.by == uid() && dateOrEmpty(d.date) && id == d.date + '_' + uid() && now(d.updatedAt) &&
+            d.get('plan', []) is list && d.get('plan', []).size() <= 50 && d.get('stuck', {}) is map && d.get('stuck', {}).size() <= 50 &&
+            d.get('startedAt', 0) is number && d.get('endedAt', 0) is number && d.get('finished', 0) is number && textOrEmpty(d.get('note', ''), 1000) &&
+            d.keys().hasOnly(['by', 'date', 'plan', 'stuck', 'startedAt', 'endedAt', 'finished', 'note', 'updatedAt']);
+        }
+        allow read: if isMember(ws) && (resource.data.by == uid() || isManager(ws));
+        allow create, update: if isMember(ws) && validDay(request.resource.data);
       }
       match /prefs/{person} {
         allow read: if isMember(ws) && person == uid();

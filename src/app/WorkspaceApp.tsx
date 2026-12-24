@@ -1,10 +1,11 @@
 import { AlarmClock, Building2, CheckCircle2, FolderKanban, Layers, Lock, Menu, Moon, Plus, Square, Sun, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { signInWithEmail, signOutFirebase, signUpWithEmail } from "../services/firebaseAuth";
-import { createWorkspace, deleteProject, switchTimer, updateProject, watchTask, type Who } from "../services/workspace";
+import { createWorkspace, deleteProject, switchTimer, updateProject, watchDays, watchTask, type Who } from "../services/workspace";
 import { changeTask } from "./actions";
 import { AppProvider, type AppValue, type Dialog, useApp } from "./AppContext";
 import { AuthScreen } from "./AuthScreen";
+import { WrapDialog } from "./Day";
 import { InviteDialog, MessageDialog, ProjectDialog, TaskDialog } from "./Dialogs";
 import { Helper } from "./Helper";
 import { Home, Inbox, MyTasks, Projects, Team } from "./Home";
@@ -15,11 +16,11 @@ import { openSearch, Search } from "./Search";
 import { Sidebar } from "./Sidebar";
 import { FieldsDialog, ImportDialog, ReminderDialog, SpaceDialog, SpacePage, StagesDialog, Trash } from "./Spaces";
 import { TaskDetail } from "./TaskDetail";
-import type { Reminder, Task } from "./types";
+import type { Day, Reminder, Task } from "./types";
 import { isDark, toggleTheme } from "./theme";
 import { ErrorBoundary, Loading, Logo, Modal, useWatch } from "./ui";
 import { type SessionData, useSession } from "./useSession";
-import { canEditTask, errorText, field, plural } from "./utils";
+import { canEditTask, errorText, field, isoDay, plural } from "./utils";
 import { descendants, openBlockers } from "./work";
 
 // Loaded when first opened, so the first screen stays fast.
@@ -126,10 +127,12 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
   const nameOf = (id: string) => lookup.get(id)?.name ?? "Former member";
   const now = useMinute();
   const { hidden, hide, showAll } = useHidden(user.id);
+  const date = isoDay(new Date(now));
+  const { data: days } = useWatch<Day[]>((onData, onError) => watchDays(who, manager, date, onData, onError), `${manager}/${date}`);
   const pressing = useMemo(
-    () => nudges({ user, employerId: workspace.employerId, tasks: data.tasks, projects: data.projects, reminders: data.reminders, timer: data.timer, nameOf, now: Date.now() }),
+    () => nudges({ user, employerId: workspace.employerId, tasks: data.tasks, projects: data.projects, reminders: data.reminders, timer: data.timer, nameOf, now: Date.now(), days, members, clients: data.clients }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user, workspace, data.tasks, data.projects, data.reminders, data.timer, lookup, now],
+    [user, workspace, data.tasks, data.projects, data.reminders, data.timer, data.clients, days, members, lookup, now],
   );
   const urgent = useMemo(() => pressing.filter((item) => !(hidden[`${item.id}/${item.level}`] > Date.now())), [pressing, hidden]);
   const [room, setRoom] = useState<HTMLElement | null>(null);
@@ -250,6 +253,7 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
         go({ page: "projects" });
         run(deleteProject(who, item), "Project deleted.");
       }),
+    days,
     nudges: urgent,
     later: hide,
     putOff: pressing.length - urgent.length,
@@ -358,6 +362,7 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
         <Suspense fallback={null}>
           {dialog?.kind === "invite" && <InviteDialog onClose={close} onDone={finish} />}
           {dialog?.kind === "message" && <MessageDialog {...dialog} onClose={close} />}
+          {dialog?.kind === "wrap" && <WrapDialog onClose={close} onDone={finish} />}
           {dialog?.kind === "client" && <ClientDialog client={dialog.client} onClose={close} onDone={finish} />}
           {dialog?.kind === "template" && <TemplateDialog template={dialog.template} onClose={close} onDone={finish} />}
           {dialog?.kind === "project" && <ProjectDialog {...dialog} onClose={close} onDone={finish} />}

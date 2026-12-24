@@ -392,7 +392,38 @@ a.item-card:hover { background: var(--soft); transform: translateY(-2px); }
 .nudge small { display: block; }
 .nudge .secondary-button { min-height: 32px; padding: 0 13px; font-size: 13px; }
 .nudge .icon-button { flex: none; width: 32px; height: 32px; }
-.start-with .nudge { padding: 9px 0; }
+.start-with .nudge, .my-day .nudge { padding: 9px 0; }
+.my-day .day-bar { margin: 0 0 8px; }
+.my-day .nudge { flex-wrap: wrap; }
+.my-day .nudge > button:not([class]) { flex-basis: 180px; }
+.my-day .nudge.is-done::before { background: var(--green); }
+.my-day .nudge.is-done strong { font-weight: 500; text-decoration: line-through; }
+.my-day .nudge form { display: flex; flex: 1 1 100%; gap: 8px; }
+.my-day .nudge form input { flex: 1; min-width: 0; }
+.my-day > select { width: auto; max-width: 100%; min-height: 38px; margin-top: 12px; padding-block: 6px; border-radius: 99px; }
+.day-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 20px; margin: 12px 0 16px; }
+.day-pick .check { align-items: flex-start; padding: 7px 0; }
+.day-pick strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.day-pick small { display: block; }
+.day-end { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.dash-head > input[type="date"] { width: auto; min-height: 36px; padding-block: 5px; border-radius: 99px; }
+.team-day li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.team-day li:last-child { border-bottom: 0; }
+.team-day li > div { flex: 1; min-width: 0; }
+.team-day a { display: block; color: var(--text); font-weight: 600; text-decoration: none; }
+.team-day a:hover { text-decoration: underline; }
+.team-day div small, .team-day .link-button { display: block; min-height: 0; margin: 0; padding: 0; overflow-wrap: anywhere; text-align: left; }
+.team-day .chip, .quick-task .chip { text-transform: none; }
+.team-day .number { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.team-day .secondary-button { min-height: 32px; padding: 0 13px; font-size: 13px; }
+.quick-task { padding: 10px 14px 10px 18px; }
+.quick-task > div { display: flex; align-items: center; gap: 10px; }
+.quick-task > div > svg { flex: none; }
+.quick-task input { flex: 1; min-width: 0; padding-inline: 4px; background: none; border-color: transparent; }
+.quick-task:focus-within { border-color: var(--purple); }
+.quick-task input:focus { outline: none; border-color: transparent; box-shadow: none; }
+.quick-task p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 4px 28px; }
+.quick-task select { width: auto; min-height: 30px; padding-block: 2px; font-size: 13px; border-radius: 99px; }
 .mascot { display: block; overflow: visible; }
 .m-shadow { fill: rgb(6 17 12 / 0.22); }
 .m-head { fill: var(--forest); stroke: var(--line); stroke-width: 1.5; }
@@ -1032,6 +1063,16 @@ details[open] > summary { margin-bottom: 10px; }
   .dash-card:not(.small) { grid-column: 1 / -1; }
   .dash-number { font-size: 34px; }
   .month-grid { grid-template-columns: repeat(7, minmax(92px, 1fr)); }
+  .team-day li { flex-wrap: wrap; gap: 8px 12px; }
+  .team-day li > div { flex-basis: calc(100% - 60px); }
+  .team-day li > .chip { margin-left: 50px; }
+  .team-day li > .secondary-button { margin-left: auto; }
+  .my-day .nudge form { flex-wrap: wrap; }
+  .my-day .nudge form input { flex-basis: 100%; }
+  .quick-task > div { flex-wrap: wrap; }
+  .quick-task input { flex-basis: calc(100% - 40px); }
+  .quick-task button { margin-left: 28px; }
+  .quick-task:not(:has(p)) button { display: none; } /* room for the words; it comes when there is something to add */
   .modal-backdrop { place-items: end stretch; padding: 24px 0 0; }
   .modal-card, .modal-card.wide { width: 100%; padding: 0 16px 24px; border-width: 1.5px 0 0; border-radius: 28px 28px 0 0; }
   .modal-head { margin-inline: -16px; padding-left: 18px; }

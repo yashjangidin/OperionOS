@@ -127,7 +127,8 @@ export function greeting() {
   return hour < 12 ? "Good morning" : hour < 16 ? "Good afternoon" : "Good evening";
 }
 export function firstName(name: string) {
-  return name.trim().split(/\s+/)[0] ?? "";
+  const [first = "", ...rest] = name.trim().split(/\s+/);
+  return /^(dr|mr|mrs|ms|prof|ca|adv)\.?$/i.test(first) && rest.length ? `${first} ${rest.join(" ")}` : first; // "Dr Rao", not "Dr"
 }
 export function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase();

@@ -5,7 +5,8 @@ import { deleteItem, notify, switchTimer } from "../services/workspace";
 import { turnAlerts, useAlertState, useDesktopAlerts } from "./alerts";
 import { useApp } from "./AppContext";
 import { doneToday, type Nudge, sumUp } from "./nudge";
-import { routeHash } from "./route";
+import { go, routeHash } from "./route";
+import type { Task } from "./types";
 import { canChangeStatus, canSetStatus, firstName, formatDate, plural } from "./utils";
 import { firstStage, toStage } from "./work";
 
@@ -65,22 +66,39 @@ export function Mascot({ mood, size = 72 }: { mood: Mood; size?: number }) {
   );
 }
 
+// The one button that moves someone's own task on.
+export function useNextStep(task?: Task) {
+  const { user, workspace, projects, saveTask } = useApp();
+  if (!task || !canChangeStatus(user, task, workspace.employerId)) return null;
+  const project = projects.find((item) => item.id === task.projectId);
+  const move = (group: "ongoing" | "review" | "completed", label: string, done: string) => ({ label, go: () => saveTask(task, toStage(firstStage(project, group)), done) });
+  if (task.status === "review") return move("completed", "Approve", "Approved.");
+  if (task.status === "assigned") return move("ongoing", "Start", "Started. Good luck.");
+  return canSetStatus(user, task, workspace.employerId, "completed") ? move("completed", "Done", "Finished.") : move("review", "Hand in", "Sent for approval.");
+}
+
 // One thing that needs attention, with the next step as a button.
 export function NudgeRow({ nudge, onOpen }: { nudge: Nudge; onOpen?: () => void }) {
-  const { who, user, workspace, tasks, projects, timer, run, openTask, saveTask, later } = useApp();
+  const { who, user, tasks, timer, run, open, openTask, later } = useApp();
   const task = tasks.find((item) => item.id === nudge.taskId);
-  const project = projects.find((item) => item.id === task?.projectId);
+  const step = useNextStep(task);
   const act = (() => {
     if (nudge.reminderId) return { label: "Done", go: () => run(deleteItem(who, "reminders", nudge.reminderId!), "Reminder done.") };
     if (nudge.id === "timer") return { label: "Stop", go: () => run(switchTimer(who, timer, null), "Time saved.") };
+    if (nudge.id === "day/start") return { label: "Plan", go: () => (onOpen?.(), go({ page: "home" }), window.scrollTo(0, 0)) };
+    if (nudge.id === "day/end") return { label: "Wrap up", go: () => (onOpen?.(), open({ kind: "wrap" })) };
+    if (nudge.id === "clients") return { label: "See", go: () => (onOpen?.(), go({ page: "clients" })) };
+    if (nudge.people)
+      return {
+        label: "Remind",
+        go: () => {
+          run(notify(who, nudge.people!, "", "asks you to plan your day"), "Reminder sent.");
+          later(nudge, 20);
+        },
+      };
     if (!task) return null;
-    const move = (group: "ongoing" | "review" | "completed", label: string, done: string) => ({ label, go: () => saveTask(task, toStage(firstStage(project, group)), done) });
-    if (task.status === "review") return move("completed", "Approve", "Approved.");
-    if (task.employeeIds.includes(user.id)) {
-      if (!canChangeStatus(user, task, workspace.employerId)) return null;
-      if (task.status === "assigned") return move("ongoing", "Start", "Started. Good luck.");
-      return canSetStatus(user, task, workspace.employerId, "completed") ? move("completed", "Done", "Finished.") : move("review", "Hand in", "Sent for approval.");
-    }
+    if (nudge.stuck) return { label: "Answer", go: () => (onOpen?.(), openTask(task.id)) };
+    if (task.status === "review" || task.employeeIds.includes(user.id)) return step;
     if (!task.employeeIds.length) return { label: "Give out", go: () => (onOpen?.(), openTask(task.id)) };
     return {
       label: "Remind",
@@ -162,7 +180,7 @@ export function Helper({ now }: { now: number }) {
     const news = pressing.filter((item) => known.current && !known.current.has(`${item.id}/${item.level}`));
     known.current = new Set([...(known.current ?? []), ...pressing.map((item) => `${item.id}/${item.level}`)]);
     if (done > before.current) setBubble({ text: left ? `Nice. ${plural(done, "task")} done today.` : `Nice. ${plural(done, "task")} done today, and nothing urgent left.`, cheer: true });
-    else if (news.length) setBubble({ text: news.length === 1 ? `${news[0].title}: ${news[0].note.toLowerCase()}` : `${plural(news.length, "new thing")} to look at` });
+    else if (news.length) setBubble({ text: news.length === 1 ? `${news[0].title}: ${news[0].note}` : `${plural(news.length, "new thing")} to look at` });
     else if (!greeted) setBubble({ text: `Hi ${firstName(user.name)}. ${nudges.length ? `${summary}.` : "Nothing urgent right now."}` });
     greeted = true;
     before.current = done;

@@ -1,21 +1,24 @@
 import { MessageCircle, Plus, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { clearNotices, deleteItem, markAllRead, markRead, savePrefs, updateMember } from "../services/workspace";
+import { clearNotices, deleteItem, markAllRead, markRead, savePrefs, updateMember, watchDays } from "../services/workspace";
 import { useApp } from "./AppContext";
+import { MyDay, QuickTask, TeamDay } from "./Day";
 import { NudgeRow } from "./Helper";
 import { go, type Page, routeHash } from "./route";
 import { type TaskGroup, TaskTable } from "./TaskTable";
-import type { Project, Role, Task } from "./types";
-import { Avatar, Meter, PageHead, ProjectDot, Squiggle } from "./ui";
+import type { Day, Project, Role, Task } from "./types";
+import { Avatar, Loading, Meter, PageHead, ProjectDot, Squiggle, useWatch } from "./ui";
 import { useProgress } from "./useProgress";
 import { useTaskView } from "./views";
 import { addDays, canEditTask, COLUMNS, firstName, formatDate, formatToday, greeting, isOverdue, memberUpdate, plural, sortByDueDate, timeAgo, today } from "./utils";
 
 export function Home() {
-  const { user, workspace, manager, owner, projects, tasks, members, nudges, open } = useApp();
+  const { user, workspace, manager, owner, projects, tasks, members, days, nudges, open } = useApp();
   const mine = tasks.filter((task) => task.employeeIds.includes(user.id) && task.status !== "completed");
   const waiting = tasks.filter((task) => task.status === "review" && canEditTask(user, task, workspace.employerId));
   const late = manager ? tasks.filter((task) => isOverdue(task) && !task.isPrivate) : [];
+  // Own work is in "My day" already.
+  const needs = nudges.filter((nudge) => !nudge.id.startsWith("day/") && !(days && nudge.taskId && mine.some((task) => task.id === nudge.taskId)));
   const shown = projects.filter((project) => !project.archived).slice(-6).reverse();
   const numbers: [label: string, count: number, page: Page, bad?: boolean][] = [
     ["My open tasks", mine.length, "tasks"],
@@ -54,16 +57,30 @@ export function Home() {
           </a>
         ))}
       </div>
-      {nudges.length > 0 && (
+      <QuickTask />
+      {!manager && <MyDay />}
+      {needs.length > 0 && (
         <section className="card start-with">
-          <h3>Start with {nudges.length === 1 ? "this" : "these"}</h3>
+          <h3>Needs you</h3>
           <ul>
-            {nudges.slice(0, 3).map((nudge) => (
+            {needs.slice(0, 5).map((nudge) => (
               <NudgeRow nudge={nudge} key={nudge.id} />
             ))}
           </ul>
         </section>
       )}
+      {manager && days && members.some((member) => member.id !== user.id) && (
+        <section className="card">
+          <div className="dash-head">
+            <h3>Team today</h3>
+            <a className="link-button" href="#/team">
+              Earlier days
+            </a>
+          </div>
+          <TeamDay days={days} date={today()} />
+        </section>
+      )}
+      {manager && <MyDay />}
       {owner && !members.length && (
         <section className="card">
           <h3>Start here</h3>
@@ -299,6 +316,8 @@ export function Inbox() {
 
 export function Team() {
   const { who, owner, members, tasks, open, confirm, run } = useApp();
+  const [date, setDate] = useState(today);
+  const { data: days, error } = useWatch<Day[]>((onData, onError) => watchDays(who, true, date, onData, onError), date);
   return (
     <>
       <PageHead title="Team" note={plural(members.length, "member")}>
@@ -309,6 +328,15 @@ export function Team() {
           </button>
         )}
       </PageHead>
+      {members.length > 0 && (
+        <section className="card">
+          <div className="dash-head">
+            <h3>{date === today() ? "Today" : formatDate(date)}</h3>
+            <input type="date" aria-label="Day" value={date} max={today()} onChange={(event) => event.target.value && setDate(event.target.value)} />
+          </div>
+          {days ? <TeamDay days={days} date={date} /> : <Loading error={error} />}
+        </section>
+      )}
       {members.length ? (
         <div className="table-wrap">
           <table className="data-table">

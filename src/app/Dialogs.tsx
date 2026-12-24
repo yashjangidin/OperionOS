@@ -1,7 +1,7 @@
 import { Plus, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { createInvitedUser } from "../services/firebaseAuth";
-import { addMember, createProject, updateMember, updateProject, watchTemplates } from "../services/workspace";
+import { addMember, createProject, markInformed, updateMember, updateProject, watchTemplates } from "../services/workspace";
 import { addTasks, newTask } from "./actions";
 import { useApp } from "./AppContext";
 import { AssigneePicker } from "./AssigneePicker";
@@ -203,11 +203,11 @@ export function ProjectDialog({ project, clientId, templateId, spaceId, onClose,
   );
 }
 
-export function TaskDialog({ projectId, parentId = "", dueDate: wanted, title: suggested, onClose, onDone }: DialogProps & { projectId: string | null | undefined; parentId?: string; dueDate?: string; title?: string }) {
+export function TaskDialog({ projectId, parentId = "", dueDate: wanted, title: suggested, employeeIds, onClose, onDone }: DialogProps & { projectId: string | null | undefined; parentId?: string; dueDate?: string; title?: string; employeeIds?: string[] }) {
   const app = useApp();
   const { user, projects, tasks } = app;
   const parent = tasks.find((task) => task.id === parentId);
-  const [assigneeIds, setAssigneeIds] = useState<string[]>(parent?.employeeIds ?? []);
+  const [assigneeIds, setAssigneeIds] = useState<string[]>(employeeIds ?? parent?.employeeIds ?? []);
   const isPrivate = projectId === null;
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     const title = field(form, "title");
@@ -339,8 +339,9 @@ export function TaskDialog({ projectId, parentId = "", dueDate: wanted, title: s
 }
 
 // Text for WhatsApp. The person reads it, changes it and presses send there; nothing is sent from here.
-export function MessageDialog({ title, phone: known, text: draft, onClose }: { title: string; phone: string; text: string; onClose: () => void }) {
-  const { run } = useApp();
+export function MessageDialog({ title, phone: known, text: draft, clientId, onClose }: { title: string; phone: string; text: string; clientId?: string; onClose: () => void }) {
+  const { who, run } = useApp();
+  const sent = () => clientId && run(markInformed(who, clientId)); // written is as much as we can know
   const [phone, setPhone] = useState(known);
   const [text, setText] = useState(draft);
   return (
@@ -349,10 +350,10 @@ export function MessageDialog({ title, phone: known, text: draft, onClose }: { t
         <textarea aria-label="Message" rows={12} value={text} onChange={(event) => setText(event.target.value)} />
         <input type="tel" aria-label="WhatsApp number" placeholder="Number with country code. Empty: choose the chat in WhatsApp" value={phone} onChange={(event) => setPhone(event.target.value)} />
         <div className="confirm-actions">
-          <button className="secondary-button" type="button" onClick={() => run(navigator.clipboard.writeText(text), "Copied.")}>
+          <button className="secondary-button" type="button" onClick={() => (sent(), run(navigator.clipboard.writeText(text), "Copied."))}>
             Copy
           </button>
-          <a className="primary-button" href={whatsappLink(phone, text)} target="_blank" rel="noreferrer">
+          <a className="primary-button" href={whatsappLink(phone, text)} target="_blank" rel="noreferrer" onClick={sent}>
             Open WhatsApp
           </a>
         </div>

@@ -258,7 +258,7 @@ function QuickAdd({ group, onAdd }: { group: TaskGroup; onAdd: (title: string, g
       }}
     >
       <Plus size={15} />
-      <input name="title" placeholder="Add a task, then press Enter" aria-label={`Add a task to ${group.name}`} maxLength={200} />
+      <input name="title" placeholder="Add a task, then press Enter. Try: Banner friday @name !high" aria-label={`Add a task to ${group.name}`} maxLength={200} />
     </form>
   );
 }
