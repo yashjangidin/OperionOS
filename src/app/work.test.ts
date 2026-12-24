@@ -6,7 +6,7 @@ import { suggest, sumDay } from "./plan.ts";
 import { doneToday, fresh, nudges, sumUp, uninformed } from "./nudge.ts";
 import { readDate, readLine } from "./quick.ts";
 import type { Automation, Channel, Client, Day, Field, Member, Project, Task } from "./types.ts";
-import { addDays, addMonth, canDeleteTask, canEditTask, firstName, nextDay, nextRound, today } from "./utils.ts";
+import { addDays, addMonth, canEditTask, firstName, nextDay, nextRound, today } from "./utils.ts";
 import { automationPatch, columnsFor, criticalPath, descendants, fieldNumber, fieldText, filterTasks, formula, goalProgress, groupTasks, importRows, makesLoop, matching, nest, NO_FILTER, openBlockers, orderBefore, parseCsv, pushedDates, readDay, sortTasks, stageOf, timeInStages } from "./work.ts";
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({ id, title: id, description: "", employeeIds: ["emp"], createdBy: "boss", assignedDate: "", dueDate: "", status: "assigned", priority: "medium", projectId: "p", sectionId: "", isPrivate: false, createdAt: 1000, ...extra });
@@ -96,7 +96,7 @@ assert.equal(nextRound(task("a", { repeat: "biweekly", dueDate: addDays(today(),
 const emp = { id: "emp", role: "employee" } as Member;
 assert.equal(canEditTask(emp, task("a", { createdBy: "emp" }), "boss"), true);
 assert.equal(canEditTask(emp, task("a", { createdBy: "emp", employeeIds: ["emp", "x"] }), "boss"), false);
-assert.equal(canDeleteTask(emp, task("a"), "boss"), false);
+assert.equal(canEditTask(emp, task("a"), "boss"), false);
 
 // Import
 assert.deepEqual(parseCsv('\ufeffa,"b, ""c"""\r\n\r\n1,"two\nlines"'), [["a", 'b, "c"'], ["1", "two\nlines"]]);

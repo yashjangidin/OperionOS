@@ -336,6 +336,8 @@ await deny("boss reads a worker's reminder", () => getDoc(sub(boss, "reminders",
 await allow("own reminders", () => list(emp, "reminders", where("by", "==", "emp")));
 await allow("own prefs", () => setDoc(sub(emp, "prefs", "emp"), { favorites: ["p1"], notepad: "hi" }, { merge: true }));
 await deny("someone else's notepad", () => getDoc(sub(boss, "prefs", "emp")));
+await allow("mutes a chat", () => setDoc(sub(emp, "prefs", "emp"), { muted: ["c1"], chatAlerts: false }, { merge: true }));
+await deny("muted is not a list", () => setDoc(sub(emp, "prefs", "emp"), { muted: "c1" }, { merge: true }));
 await allow("missing own prefs are readable", () => getDoc(sub(admin, "prefs", "admin")));
 await allow("own timer", () => setDoc(sub(emp, "timers", "emp"), { taskId: "ap", taskTitle: "T", projectId: "p1", startedAt: 1 }));
 await deny("someone else's timer", () => setDoc(sub(emp, "timers", "emp2"), { taskId: "ap", taskTitle: "T", projectId: "p1", startedAt: 1 }));
@@ -439,6 +441,16 @@ await deny("removed employee renames self", () => updateDoc(P(emp2, "emp2"), { n
 await deny("removed employee lets self back in", () => updateDoc(P(emp2, "emp2"), { active: true }));
 await allow("owner lets employee back in", () => updateDoc(P(boss, "emp2"), { active: true }));
 await allow("returned employee works", () => edit(T(emp2, "t1"), { status: "completed" }));
+await deny("owner gives a working person another login", () => updateDoc(P(boss, "emp2"), { id: "other" }));
+await deny("deleted but still active", () => updateDoc(P(boss, "emp2"), { deleted: true }));
+await deny("admin deletes a person", () => updateDoc(P(admin, "emp2"), { active: false, deleted: true }));
+await deny("person deletes self", () => updateDoc(P(emp2, "emp2"), { active: false, deleted: true }));
+await deny("owner deletes self", () => updateDoc(P(boss, "boss"), { active: false, deleted: true }));
+await allow("owner deletes a person", () => updateDoc(P(boss, "emp2"), { active: false, deleted: true }));
+await deny("deleted person reads tasks", () => tasks(emp2, where("employeeIds", "array-contains", "emp2")));
+await allow("deleted person sees that they are deleted", () => getDoc(P(emp2, "emp2")));
+await deny("deleted person comes back with the old login", () => updateDoc(P(boss, "emp2"), { active: true, deleted: false }));
+await allow("deleted person comes back with a new login", () => updateDoc(P(boss, "emp2"), { id: "emp2-new", active: true, deleted: false }));
 await allow("demoted admin loses manager rights", async () => {
   await updateDoc(P(boss, "admin"), { role: "employee" });
   await deny("demoted admin shared query", () => tasks(admin, where("isPrivate", "==", false)));

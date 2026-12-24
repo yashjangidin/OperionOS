@@ -5,7 +5,6 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "dev:auth": "node server/auth-server.mjs",
     "build": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc.json && vite build --configLoader runner --emptyOutDir false",
     "preview": "vite preview --host 127.0.0.1",
     "practice": "node tools/emulators.mjs auth,firestore \"node tools/practice.mjs\"",

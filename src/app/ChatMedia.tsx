@@ -95,8 +95,9 @@ export function useRecorder() {
   };
 }
 
-// Each file is fetched once per visit.
+// Each file is fetched once per visit, and forgotten when someone else signs in.
 const loaded = new Map<string, Promise<string | null>>();
+let loadedFor = "";
 function useFile(channelId: string, id: string, wanted: boolean) {
   const { who } = useApp();
   const [url, setUrl] = useState<string | null | undefined>(undefined); // null = removed
@@ -104,6 +105,8 @@ function useFile(channelId: string, id: string, wanted: boolean) {
   useEffect(() => {
     if (!wanted) return undefined;
     let here = true;
+    if (loadedFor !== who.id) loaded.clear();
+    loadedFor = who.id;
     const file = loaded.get(id) ?? loadChatFile(who, channelId, id);
     loaded.set(id, file);
     file.then(

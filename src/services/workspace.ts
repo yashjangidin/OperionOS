@@ -175,7 +175,6 @@ export async function switchTimer(who: Who, running: Timer | null, next: Timer |
   else batch.delete(timerRef(who));
   await batch.commit();
 }
-export const dropTimer = (who: Who) => deleteAll([timerRef(who)]);
 
 // --- Chat
 export const watchChannels = (who: Who, onData: (channels: Channel[]) => void, onError: Fail) =>
@@ -303,7 +302,7 @@ export async function addMember(who: Who, member: Member) {
   await batch.commit();
 }
 
-export async function updateMember(who: Who, email: string, patch: Partial<Pick<Member, "name" | "phone" | "designation" | "role" | "active">>, audit = "") {
+export async function updateMember(who: Who, email: string, patch: Partial<Pick<Member, "id" | "name" | "phone" | "designation" | "role" | "active" | "deleted">>, audit = "") {
   const batch = writeBatch(db!);
   batch.update(profileRef(email), { ...patch, updatedAt: serverTimestamp() });
   if (audit) addAudit(batch, who, audit);
@@ -476,7 +475,6 @@ export async function deleteArticle(who: Who, article: Article) {
 
 export const addTime = (who: Who, entry: Pick<TimeEntry, "taskId" | "taskTitle" | "projectId" | "minutes" | "date" | "note"> & Partial<Pick<TimeEntry, "billable">>) =>
   setDoc(doc(list(who.ws, "time"), newId()), { ...entry, by: who.id, createdAt: serverTimestamp() });
-export const changeTime = (who: Who, id: string, patch: Partial<Pick<TimeEntry, "minutes" | "date" | "note" | "billable">>) => updateDoc(doc(list(who.ws, "time"), id), patch);
 export const deleteTime = (who: Who, id: string) => deleteAll([doc(list(who.ws, "time"), id)]);
 
 export const markRead = (who: Who, id: string) => updateDoc(doc(list(who.ws, "notifications"), id), { read: true });

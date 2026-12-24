@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { changePassword } from "../services/firebaseAuth";
-import { exportAll, renameCompany, updateMember, watchAudit } from "../services/workspace";
+import { exportAll, renameCompany, savePrefs, updateMember, watchAudit } from "../services/workspace";
 import { useApp } from "./AppContext";
 import { DesktopAlerts } from "./Helper";
 import type { AuditEntry } from "./types";
@@ -58,6 +58,7 @@ function Profile() {
 }
 
 function Alerts() {
+  const { who, prefs, run } = useApp();
   return (
     <section className="card">
       <h3>Desktop alerts</h3>
@@ -67,6 +68,10 @@ function Alerts() {
           and let it start with the computer.
         </p>
         <DesktopAlerts />
+        <label className="check">
+          <input type="checkbox" checked={prefs.chatAlerts !== false} onChange={(event) => run(savePrefs(who, { chatAlerts: event.target.checked }), event.target.checked ? "Chat notifications are on." : "Chat notifications are off.")} />
+          Also for chat messages
+        </label>
       </div>
     </section>
   );

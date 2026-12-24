@@ -67,9 +67,12 @@ service cloud.firestore {
       allow update: if signedIn() && text(request.resource.data.name, 100) && textOrEmpty(request.resource.data.get('phone', ''), 30) && (
         (id == email() && resource.data.get('active', true) == true && changedOnly(['name', 'phone', 'updatedAt'])) ||
         (id != email() && isOwner(resource.data.workspaceId) && request.resource.data.role in ['admin', 'employee'] &&
-          changedOnly(['name', 'phone', 'designation', 'role', 'active', 'updatedAt']))
+          changedOnly(['name', 'phone', 'designation', 'role', 'active', 'deleted', 'id', 'updatedAt']) &&
+          !(request.resource.data.get('deleted', false) == true && request.resource.data.get('active', true) == true) &&
+          // A deleted person comes back only with a new login, never with the old one.
+          (resource.data.get('deleted', false) == true ? (request.resource.data.get('active', true) == false || request.resource.data.id != resource.data.id) : request.resource.data.id == resource.data.id))
       );
-      allow delete: if false; // removing a person sets active: false, so their name stays on old tasks
+      allow delete: if false; // pausing and deleting set active: false, so their name stays on old tasks
     }
 
     match /operionWorkspaces/{ws} {
@@ -348,7 +351,8 @@ service cloud.firestore {
       match /prefs/{person} {
         allow read: if isMember(ws) && person == uid();
         allow create, update: if isMember(ws) && person == uid() && textOrEmpty(request.resource.data.get('notepad', ''), 50000) &&
-          request.resource.data.keys().hasOnly(['favorites', 'notepad', 'readAt', 'closed']);
+          request.resource.data.keys().hasOnly(['favorites', 'notepad', 'readAt', 'closed', 'muted', 'chatAlerts']) &&
+          request.resource.data.get('muted', []) is list && request.resource.data.get('muted', []).size() <= 500 && request.resource.data.get('chatAlerts', true) is bool;
       }
       match /timers/{person} {
         allow read, delete: if isMember(ws) && person == uid();

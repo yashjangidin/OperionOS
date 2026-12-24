@@ -1,13 +1,14 @@
-import { Check, CheckCheck, Plus, Search, Users } from "lucide-react";
+import { BellOff, Check, CheckCheck, Plus, Search, Users } from "lucide-react";
 import { useState } from "react";
-import { changeItem, saveItem } from "../services/workspace";
+import { changeItem, markChatRead, saveItem, savePrefs } from "../services/workspace";
+import { turnAlerts, useAlertState } from "./alerts";
 import { useApp } from "./AppContext";
 import { ChatRoom } from "./ChatRoom";
 import { DIRECT, lastRead, unreadIn, whenShort } from "./chats";
 import { PeoplePick, useTeam } from "./pickers";
 import { go, routeHash } from "./route";
 import type { Channel } from "./types";
-import { Avatar, Modal, PageHead, toneOf, useSubmit } from "./ui";
+import { Avatar, Menu, Modal, PageHead, toneOf, useSubmit } from "./ui";
 import { field, firstName, newId } from "./utils";
 
 export default function Chat({ id }: { id: string }) {
@@ -17,6 +18,13 @@ export default function Chat({ id }: { id: string }) {
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<"All" | "Unread" | "Groups">("All");
   const current = channels.find((channel) => channel.id === id);
+  const desktop = useAlertState();
+  const alerting = desktop === "on" && prefs.chatAlerts !== false;
+  const switchAlerts = () => {
+    if (!alerting && (desktop === "blocked" || desktop === "missing")) return go({ page: "settings" }); // explains why
+    run(savePrefs(who, { chatAlerts: !alerting }), alerting ? "Chat notifications are off." : "Chat notifications are on.");
+    if (!alerting && desktop === "off") void turnAlerts(true);
+  };
   const other = (channel: Channel) => channel.memberIds.find((person) => person !== user.id) ?? user.id;
   const nameFor = (channel: Channel) => (channel.name === DIRECT ? nameOf(other(channel)) : channel.name);
   const others = (channel: Channel) => team.filter((person) => person.id !== user.id && channel.memberIds.includes(person.id)).map((person) => person.id);
@@ -41,7 +49,10 @@ export default function Chat({ id }: { id: string }) {
       <a className={`chat-link ${channel.id === id ? "active" : ""} ${count ? "unread" : ""}`} href={routeHash({ page: "chat", id: channel.id })} key={channel.id}>
         <ChatFace channel={channel} person={channel.name === DIRECT ? other(channel) : ""} />
         <span>
-          <strong>{nameFor(channel)}</strong>
+          <strong>
+            {nameFor(channel)}
+            {prefs.muted?.includes(channel.id) && <BellOff size={13} aria-label="Muted" />}
+          </strong>
           <small>
             {channel.lastText ? (
               <>
@@ -70,6 +81,14 @@ export default function Chat({ id }: { id: string }) {
           <button className="icon-button" type="button" aria-label="New group" title="New group" onClick={() => setDialog("new")}>
             <Plus size={18} />
           </button>
+          <Menu label="Chat options">
+            <button type="button" onClick={() => run(Promise.all(mine.filter(unread).map((channel) => markChatRead(who, channel, Math.max(Date.now(), channel.lastAt)))), "All chats are read.")}>
+              Mark all as read
+            </button>
+            <button type="button" onClick={switchAlerts}>
+              {alerting ? "Turn chat notifications off" : "Turn chat notifications on"}
+            </button>
+          </Menu>
         </div>
         <label className="chat-search">
           <Search size={16} />

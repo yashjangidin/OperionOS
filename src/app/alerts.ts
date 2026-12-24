@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { DIRECT } from "./chats";
 import { fresh, type Nudge, sumUp } from "./nudge";
 import { parseRoute, routeHash } from "./route";
-import type { Channel, Notice } from "./types";
+import type { Channel, Notice, Prefs } from "./types";
 import { isoDay, plural } from "./utils";
 
 const OFF = "operion-alerts-off";
@@ -118,8 +118,8 @@ export function useDesktopAlerts(userId: string, list: Nudge[], notices: Notice[
 }
 
 // New chat messages, except in the chat that is on screen. They make no line in the inbox; the chat itself keeps the count.
-export function useChatAlerts(userId: string, channels: Channel[], nameOf: (id: string) => string) {
-  const on = useAlertState() === "on";
+export function useChatAlerts(userId: string, channels: Channel[], nameOf: (id: string) => string, { chatAlerts, muted }: Prefs) {
+  const on = useAlertState() === "on" && chatAlerts !== false;
   const counts = useRef<Map<string, number> | null>(null);
   useEffect(() => {
     const before = counts.current;
@@ -128,9 +128,9 @@ export function useChatAlerts(userId: string, channels: Channel[], nameOf: (id: 
     for (const channel of channels) {
       const hash = routeHash({ page: "chat", id: channel.id });
       const looking = document.visibilityState === "visible" && document.hasFocus() && window.location.hash === hash;
-      if (looking || channel.lastBy === userId || !channel.memberIds.includes(userId) || (channel.count ?? 0) <= (before.get(channel.id) ?? 0)) continue;
+      if (looking || muted?.includes(channel.id) || channel.lastBy === userId || !channel.memberIds.includes(userId) || (channel.count ?? 0) <= (before.get(channel.id) ?? 0)) continue;
       const from = nameOf(channel.lastBy);
       void tell(channel.name === DIRECT ? from : channel.name, channel.name === DIRECT ? (channel.lastText ?? "") : `${from}: ${channel.lastText ?? ""}`, `chat/${channel.id}`, hash);
     }
-  }, [channels, on, userId, nameOf]);
+  }, [channels, on, userId, nameOf, muted]);
 }

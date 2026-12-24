@@ -6,7 +6,6 @@ import {
   deleteUser,
   EmailAuthProvider,
   getAuth,
-  GoogleAuthProvider,
   inMemoryPersistence,
   onAuthStateChanged,
   reauthenticateWithCredential,
@@ -14,7 +13,6 @@ import {
   sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   updatePassword,
   updateProfile,
@@ -109,25 +107,6 @@ export async function signInWithEmail(email: string, password: string) {
   return result.user;
 }
 
-export async function signInWithGoogle() {
-  if (!auth) throw new Error("Firebase is not configured.");
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  const result = await signInWithPopup(auth, provider);
-  return result.user;
-}
-
-export async function resendVerificationEmail() {
-  if (!auth?.currentUser) throw new Error("No signed-in user found.");
-  await sendEmailVerification(auth.currentUser);
-}
-
-export async function refreshCurrentUser() {
-  if (!auth?.currentUser) return null;
-  await auth.currentUser.reload();
-  return auth.currentUser;
-}
-
 export async function resetPassword(email: string) {
   if (!auth) throw new Error("Firebase is not configured.");
   await sendPasswordResetEmail(auth, email);
@@ -140,10 +119,14 @@ export async function changePassword(current: string, next: string) {
   await updatePassword(user, next);
 }
 
+// Only the person's own app may erase a login, so it does this once the owner has deleted them.
+export async function deleteOwnLogin() {
+  if (auth?.currentUser) await deleteUser(auth.currentUser);
+}
+
 export async function signOutFirebase() {
   if (!auth) return;
-  await signOut(auth);
-  // Start clean: the next person on this computer must not get anything still in this tab's memory.
+  await signOut(auth); // the app closes everything of this person and shows the sign-in page
   window.location.hash = "";
-  window.location.reload();
+  window.scrollTo(0, 0);
 }

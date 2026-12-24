@@ -6,7 +6,7 @@ import { addTasks, newTask } from "./actions";
 import { useApp } from "./AppContext";
 import { CalendarBoard } from "./CalendarBoard";
 import { Files } from "./files";
-import { Cell, COLUMNS_ALL, DEFAULT_COLUMNS, fieldColumn, People, PriorityOptions, StatusPick } from "./pickers";
+import { Cell, COLUMNS_ALL, DEFAULT_COLUMNS, fieldColumn, People, StatusPick } from "./pickers";
 import { go, type Page, routeHash } from "./route";
 import { columnTotal, dragTask, droppedTask, type TaskGroup, TaskTable, useMove } from "./TaskTable";
 import type { FeedItem, Project, SavedView, Section, Task } from "./types";

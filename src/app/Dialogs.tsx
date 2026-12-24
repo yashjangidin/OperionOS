@@ -23,15 +23,21 @@ export function InviteDialog({ onClose, onDone }: DialogProps) {
     if (!name) throw new Error("Add a name.");
     const known = people.find((person) => person.email === email);
     if (known && known.active !== false) throw new Error(`${known.name} is already in your team.`);
-    if (known) {
+    if (known && !known.deleted) {
       // Their login still exists, so give access back instead of making a new one.
       await updateMember(who, email, { name, designation, phone, role: "employee", active: true }, `Added ${name} back to the team`);
       onDone(`${name} is back on the team. Their old password still works.`);
       return;
     }
     await createInvitedUser(name, email, String(form.get("password")), (id) =>
-      addMember(who, { id, name, email, phone, role: "employee", designation, workspaceId: workspace.id, companyName: workspace.companyName }),
-    );
+      known
+        ? updateMember(who, email, { id, name, designation, phone, role: "employee", active: true, deleted: false }, `Added ${name} again with a new login`)
+        : addMember(who, { id, name, email, phone, role: "employee", designation, workspaceId: workspace.id, companyName: workspace.companyName }),
+    ).catch((reason: { code?: string }) => {
+      // Never let an existing login of a deleted person back in: nobody can tell from here whose it is by now.
+      if (known && reason.code === "auth/email-already-in-use") throw new Error(`The old login of ${known.name} is not erased yet. Ask them to sign in to OperionOS once, then add them again.`);
+      throw reason;
+    });
     onDone(`${name} has been added. Give them the email and password you set; they can change it in Settings.`);
   }, "Could not add this employee.");
   return (

@@ -156,15 +156,15 @@ const LEVELS = [
   [2, "Today"],
   [1, "Keep an eye on"],
 ] as const;
-let greeted = false; // once per visit
+let greeted = ""; // who was, once per visit
 
 export function Helper({ now }: { now: number }) {
-  const { user, tasks, notices, channels, nudges, putOff, showPutOff, nameOf } = useApp();
+  const { user, tasks, notices, channels, prefs, nudges, putOff, showPutOff, nameOf } = useApp();
   const [open, setOpen] = useState(false);
   const [bubble, setBubble] = useState<{ text: string; cheer?: boolean } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useDesktopAlerts(user.id, nudges, notices, nameOf, now);
-  useChatAlerts(user.id, channels, nameOf);
+  useChatAlerts(user.id, channels, nameOf, prefs);
 
   const urgent = nudges.filter((item) => item.level === 3).length;
   const today = nudges.filter((item) => item.level === 2).length;
@@ -182,8 +182,8 @@ export function Helper({ now }: { now: number }) {
     known.current = new Set([...(known.current ?? []), ...pressing.map((item) => `${item.id}/${item.level}`)]);
     if (done > before.current) setBubble({ text: left ? `Nice. ${plural(done, "task")} done today.` : `Nice. ${plural(done, "task")} done today, and nothing urgent left.`, cheer: true });
     else if (news.length) setBubble({ text: news.length === 1 ? `${news[0].title}: ${news[0].note}` : `${plural(news.length, "new thing")} to look at` });
-    else if (!greeted) setBubble({ text: `Hi ${firstName(user.name)}. ${nudges.length ? `${summary}.` : "Nothing urgent right now."}` });
-    greeted = true;
+    else if (greeted !== user.id) setBubble({ text: `Hi ${firstName(user.name)}. ${nudges.length ? `${summary}.` : "Nothing urgent right now."}` });
+    greeted = user.id;
     before.current = done;
   }, [nudges, done]);
   useEffect(() => {

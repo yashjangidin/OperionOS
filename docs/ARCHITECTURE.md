@@ -33,7 +33,7 @@ React single-page app (Vite, TypeScript). `src/main.tsx` mounts `src/app/Workspa
 - A task's `status` is one of four groups (assigned, ongoing, review, completed) or `trashed`. A project's own statuses sit on top as `stageId`.
 - A subtask is a task with a `parentId`. The older `subtasks` list inside a task is its checklist.
 - Automations run in the app of the person who made the change, right after the save. One never starts another, and the rules check what they write.
-- A removed person keeps the profile with `active: false`.
+- A paused person has `active: false`. A deleted person also has `deleted: true`: access ends at once, and their own app erases the login when it next opens (Firebase lets nobody else do that without a server). The profile stays, so old work keeps the name. Adding the same email again needs a new login.
 - All open tasks are loaded live. Completed tasks load newest first, 200 at the start. Project progress is counted by the database, so it is right even when old tasks are not loaded.
 - Files live inside Firestore, up to 700 KB each. Anything bigger is added as a link.
 - The audit log can only be added to.

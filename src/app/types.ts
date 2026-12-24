@@ -14,7 +14,8 @@ export type Member = {
   workspaceId: string;
   companyName: string;
   phone?: string;
-  active?: boolean; // false = removed from the team
+  active?: boolean; // false = no access: paused, or deleted
+  deleted?: boolean; // their app erases the login when it next opens; the name stays for old work
 };
 
 export type Subtask = { id: string; title: string; done: boolean };
@@ -122,7 +123,7 @@ export type Goal = { id: string; name: string; description: string; folder: stri
 export type Card = { id: string; kind: string; title: string; projectId: string; text?: string; wide?: boolean };
 export type Dashboard = { id: string; name: string; cards: Card[]; createdAt: number };
 export type SavedView = { id: string; name: string; kind: string; scope: string; shared: boolean; by: string; config: string; createdAt: number }; // config = JSON of ViewConfig
-export type Prefs = { favorites?: string[]; notepad?: string; readAt?: Record<string, number>; closed?: string[] };
+export type Prefs = { favorites?: string[]; notepad?: string; readAt?: Record<string, number>; closed?: string[]; muted?: string[]; chatAlerts?: boolean }; // muted = ids of chats
 // One person's working day; id = date_person. Task names are left out, because a plan can hold private tasks.
 export type Day = { id: string; by: string; date: string; plan?: string[]; stuck?: Record<string, { text: string; at: number }>; startedAt?: number; endedAt?: number; finished?: number; note?: string };
 export type Timer = { taskId: string; taskTitle: string; projectId: string; startedAt: number };

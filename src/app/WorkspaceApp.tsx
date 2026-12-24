@@ -48,8 +48,9 @@ export default function WorkspaceApp() {
   );
 }
 
+const DELETED = "Your employer has deleted this login.";
 function Session() {
-  const { signedOut, noAccess, data, error } = useSession();
+  const { signedOut, noAccess, deleted, erased, data, error } = useSession();
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const run = async (action: () => Promise<unknown>, fallback: string) => {
@@ -80,9 +81,9 @@ function Session() {
   const login = (form: FormData) =>
     run(() => signInWithEmail(field(form, "email"), String(form.get("password"))), "Could not sign in.");
 
-  if (signedOut) return <AuthScreen error={authError} busy={busy} onSignup={signup} onLogin={login} />;
+  if (signedOut || erased) return <AuthScreen error={authError || (erased ? DELETED : "")} busy={busy} onSignup={signup} onLogin={login} />;
   if (data) return <Workspace key={data.user.id} data={data} syncError={error} />;
-  const problem = busy ? "" : error || (noAccess ? "This login has no active team. Ask your employer to add you again." : "");
+  const problem = busy ? "" : error || (deleted ? DELETED : noAccess ? "This login has no active team. Ask your employer to add you again." : "");
   return (
     <main className="auth-shell">
       <section className="auth-card auth-loading">
@@ -153,6 +154,9 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
 
   useEffect(() => {
     document.title = `${unread ? `(${unread}) ` : ""}${workspace.companyName} | OperionOS`;
+    return () => {
+      document.title = "OperionOS"; // signed out
+    };
   }, [unread, workspace.companyName]);
   useEffect(() => {
     setMenuOpen(false);

@@ -23,7 +23,6 @@
   --text: #171717;
   --muted: #3f5c4e;
   --link: #744caf;
-  --good: #137247;
   --bad: #a31c1b;
   --bad-soft: #f8e9e8;
   /* the visible side of raised buttons */
@@ -51,7 +50,6 @@
   --text: #fff;
   --muted: #b3cdc0;
   --link: #d3b5ff;
-  --good: #89b9a3;
   --bad: #e59c9b;
   --bad-soft: #3a1514;
   --side-green: #7db19a;
@@ -492,6 +490,14 @@ a.item-card:hover { background: var(--soft); transform: translateY(-2px); }
 .row-buttons { text-align: right !important; }
 .row-buttons button { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; }
 .row-buttons button:hover { background: var(--soft); }
+.access-cell { display: flex; align-items: center; gap: 8px; }
+.access-cell select { width: auto; }
+.access-cell button { min-height: 36px; padding: 0 14px; }
+@media (max-width: 640px) { td .access-cell { flex-direction: column; align-items: stretch; width: 112px; } }
+.secondary-button.danger { color: var(--bad); }
+.paused-people { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.paused-people li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.paused-people li > :nth-child(2) { display: grid; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 12px; margin: 0 0 18px; }
 .stats > * { padding: 14px 18px; color: var(--text); text-decoration: none; }
 .stats a { transition: background-color 0.15s; }
@@ -773,6 +779,8 @@ a.item-card:hover { background: var(--soft); transform: translateY(-2px); }
 .chat > .card { min-height: 0; margin: 0; }
 .chat-list { display: flex; flex-direction: column; gap: 10px; padding: 16px 10px 10px; }
 .chat-list .dash-head { margin: 0; padding: 0 8px; }
+.chat-list .dash-head h3 { margin-right: auto; }
+.chat-link strong svg { margin-left: 5px; vertical-align: -1px; }
 .chat-search { position: relative; display: block; margin: 0 6px; }
 .chat-search svg { position: absolute; top: 50%; left: 14px; color: var(--muted); transform: translateY(-50%); }
 .chat-search input { width: 100%; min-height: 40px; padding: 6px 14px 6px 38px; border-radius: 99px; }

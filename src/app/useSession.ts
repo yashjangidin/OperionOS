@@ -1,6 +1,6 @@
 import type { User } from "firebase/auth";
 import { useEffect, useState } from "react";
-import { hasFirebaseConfig, watchAuth } from "../services/firebaseAuth";
+import { deleteOwnLogin, hasFirebaseConfig, watchAuth } from "../services/firebaseAuth";
 import { watchChannels, watchClients, watchItems, watchMembers, watchNotices, watchOwn, watchPrefs, watchProfile, watchProjects, watchShared, watchTasks, watchTimer, watchWorkspace } from "../services/workspace";
 import type { Automation, Channel, Client, Field, Member, Notice, Prefs, Project, Reminder, SavedView, Space, Task, Timer, Workspace } from "./types";
 import { errorText } from "./utils";
@@ -42,6 +42,21 @@ export function useSession() {
     setCompleted(PAGE);
     if (!login?.email) return undefined;
     return watchProfile(login.email, setProfile, (reason) => setError(errorText(reason, "Could not load your profile.")));
+  }, [login]);
+
+  const [erased, setErased] = useState(false);
+  const deleted = Boolean(login && profile?.deleted && profile.id === login.uid);
+  useEffect(() => {
+    if (!deleted) return;
+    setErased(true);
+    // Refused when the sign-in is old. Then it happens the next time they sign in.
+    deleteOwnLogin().catch((reason: unknown) => {
+      setErased(false);
+      console.warn("The login is erased at the next sign-in.", reason);
+    });
+  }, [deleted]);
+  useEffect(() => {
+    if (login) setErased(false);
   }, [login]);
 
   const { id, role, workspaceId } = profile ?? {};
@@ -105,5 +120,5 @@ export function useSession() {
         }
       : null;
   const noAccess = Boolean(login) && (profile === null || profile?.active === false);
-  return { signedOut: login === null, noAccess, data, error };
+  return { signedOut: login === null, noAccess, deleted, erased, data, error };
 }

@@ -49,7 +49,7 @@ export function Sidebar({ route, unread, onHide, onLeave }: { route: Route; unre
     if (id === "more") setMore(!moreOpen);
     if (id !== "more" || closed.includes(id) === moreOpen) toggle(id); // for "more", saved means open
   };
-  const newChat = channels.filter((channel) => channel.memberIds.includes(user.id)).reduce((sum, channel) => sum + unreadIn(channel, user.id, prefs.readAt?.[channel.id]), 0);
+  const newChat = channels.filter((channel) => channel.memberIds.includes(user.id) && !prefs.muted?.includes(channel.id)).reduce((sum, channel) => sum + unreadIn(channel, user.id, prefs.readAt?.[channel.id]), 0);
   const link = ({ page, label, Icon }: Link) => (
     <a className={`sidebar-nav-item ${active === page ? "active" : ""}`} href={routeHash({ page })} aria-current={active === page ? "page" : undefined} key={page}>
       <Icon size={18} />

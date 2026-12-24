@@ -58,8 +58,6 @@ tools/                Practice company, data migration, emulators
 docs/                 Architecture and deployment
 ```
 
-`src/App.tsx`, `src/website`, `src/workspaces` and `server/` belong to an older version and are not part of the running app.
-
 ## Verification
 
 ```bash

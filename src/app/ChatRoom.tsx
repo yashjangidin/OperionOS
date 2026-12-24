@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowLeft, Check, CheckCheck, Image, Mic, Send, Smile, Trash2, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { changeMessage, deleteChannel, deleteMessage, markChatRead, sendMessage, setLastText, watchMessages } from "../services/workspace";
+import { changeMessage, deleteChannel, deleteMessage, markChatRead, savePrefs, sendMessage, setLastText, watchMessages } from "../services/workspace";
 import { useApp } from "./AppContext";
 import { type Attachment, MAX_SECONDS, Photo, readPhoto, useRecorder, Voice } from "./ChatMedia";
 import { clock, dayName, DIRECT, KEEP_DAYS, length, preview, readersOf, unreadIn } from "./chats";
@@ -67,6 +67,7 @@ export function ChatRoom({ channel, name, face, onSettings }: { channel: Channel
 
   const project = projects.find((item) => item.id === channel.projectId);
   const mayDelete = channel.by === user.id || owner;
+  const muted = prefs.muted?.includes(channel.id);
   const bubble = (message: Message, index: number, all: Message[]) => {
     const before = all[index - 1];
     const day = dayName(message.createdAt);
@@ -190,29 +191,30 @@ export function ChatRoom({ channel, name, face, onSettings }: { channel: Channel
             )}
           </small>
         </div>
-        {(!direct || mayDelete) && (
-          <Menu label="Chat actions">
-            {!direct && (
-              <button type="button" onClick={onSettings}>
-                Name and people
-              </button>
-            )}
-            {mayDelete && (
-              <button
-                className="delete-project-button"
-                type="button"
-                onClick={() =>
-                  confirm("Delete chat", `Delete ${name} with every message in it, for everyone? This cannot be undone.`, () => {
-                    go({ page: "chat" });
-                    run(deleteChannel(who, channel.id), "Chat deleted.");
-                  })
-                }
-              >
-                Delete chat
-              </button>
-            )}
-          </Menu>
-        )}
+        <Menu label="Chat actions">
+          <button type="button" onClick={() => run(savePrefs(who, { muted: muted ? prefs.muted!.filter((id) => id !== channel.id) : [...(prefs.muted ?? []), channel.id] }), muted ? "Notifications of this chat are on." : "Muted. New messages stay quiet.")}>
+            {muted ? "Unmute" : "Mute notifications"}
+          </button>
+          {!direct && (
+            <button type="button" onClick={onSettings}>
+              Name and people
+            </button>
+          )}
+          {mayDelete && (
+            <button
+              className="delete-project-button"
+              type="button"
+              onClick={() =>
+                confirm("Delete chat", `Delete ${name} with every message in it, for everyone? This cannot be undone.`, () => {
+                  go({ page: "chat" });
+                  run(deleteChannel(who, channel.id), "Chat deleted.");
+                })
+              }
+            >
+              Delete chat
+            </button>
+          )}
+        </Menu>
       </header>
       {data ? (
         <div className="chat-messages" ref={box} onScroll={({ currentTarget: at }) => setBelow(at.scrollHeight - at.scrollTop - at.clientHeight > 140)}>
@@ -241,7 +243,11 @@ export function ChatRoom({ channel, name, face, onSettings }: { channel: Channel
           <ArrowDown size={18} />
         </button>
       )}
-      <Composer channel={channel} readers={readers} seen={last?.createdAt ?? 0} replyTo={replyTo} onReply={setReplyTo} />
+      {direct && !readers.length ? (
+        <p className="muted">{name} is not in the team now, so new messages would not arrive.</p>
+      ) : (
+        <Composer channel={channel} readers={readers} seen={last?.createdAt ?? 0} replyTo={replyTo} onReply={setReplyTo} />
+      )}
       {large && (
         <Modal title="Photo" onClose={() => setLarge("")}>
           <img className="chat-large" src={large} alt="" />

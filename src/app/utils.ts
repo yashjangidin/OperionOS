@@ -117,10 +117,6 @@ export function canSetStatus(user: Member, task: Task, employerId: string, statu
   if (canEditTask(user, task, employerId)) return true;
   return canChangeStatus(user, task, employerId) && !(status === "completed" && task.needsApproval);
 }
-// Into the trash, from where it can come back. Only the owner deletes shared work for good.
-export function canDeleteTask(user: Member, task: Task, employerId: string) {
-  return canEditTask(user, task, employerId);
-}
 
 export function greeting() {
   const hour = new Date().getHours();
