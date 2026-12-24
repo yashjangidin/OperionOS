@@ -10,7 +10,7 @@ import { Cell, COLUMNS_ALL, DEFAULT_COLUMNS, fieldColumn, People, PriorityOption
 import { go, type Page, routeHash } from "./route";
 import { columnTotal, dragTask, droppedTask, type TaskGroup, TaskTable, useMove } from "./TaskTable";
 import type { FeedItem, Project, SavedView, Section, Task } from "./types";
-import { Avatar, download, Loading, Menu, Modal, useSubmit, useWatch } from "./ui";
+import { Avatar, download, Loading, Menu, Modal, onBlank, useSubmit, useWatch } from "./ui";
 import { canChangeStatus, csv, field, formatDate, hours, isOverdue, isoDay, newId, plural, timeAgo, today } from "./utils";
 import { columnsFor, DEFAULT_STAGES, fieldsFor, fieldText, filterTasks, type GroupBy, groupTasks, nest, NO_FILTER, NUMERIC, openBlockers, sortTasks, stageOf, type TaskFilter, type TaskSort, TYPES } from "./work";
 
@@ -357,7 +357,7 @@ function Board({ groups, project, onAdd }: { groups: TaskGroup[]; project?: Proj
               const steps = task.subtasks ?? [];
               const place = project ? undefined : projects.find((item) => item.id === task.projectId);
               return (
-                <article className="board-card" key={task.id} draggable={canChangeStatus(user, task, workspace.employerId)} onDragStart={(event) => dragTask(event, task, group.id)}>
+                <article className="board-card" key={task.id} draggable={canChangeStatus(user, task, workspace.employerId)} onDragStart={(event) => dragTask(event, task, group.id)} onClick={onBlank(() => openTask(task.id))}>
                   <button type="button" onClick={() => openTask(task.id)}>
                     {task.title}
                   </button>

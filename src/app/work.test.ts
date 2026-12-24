@@ -1,5 +1,7 @@
 // npm test
 import assert from "node:assert/strict";
+import { marks, search, taskWords } from "./find.ts";
+import { doneToday, fresh, nudges, sumUp } from "./nudge.ts";
 import type { Automation, Field, Member, Project, Task } from "./types.ts";
 import { addDays, addMonth, canDeleteTask, canEditTask, nextDay, nextRound, today } from "./utils.ts";
 import { automationPatch, columnsFor, criticalPath, descendants, fieldNumber, fieldText, filterTasks, formula, goalProgress, groupTasks, importRows, makesLoop, matching, nest, NO_FILTER, openBlockers, orderBefore, parseCsv, pushedDates, readDay, sortTasks, stageOf, timeInStages } from "./work.ts";
@@ -99,4 +101,51 @@ assert.deepEqual(["2026-12-24", "24/12/2026", "12/24/2026", "31/02/2026", "Dec 2
 const rows = importRows(parseCsv("Task Name,Status,Assignees,Due Date,Priority,tags\nLogo,in progress,\"[Asha, Ravi]\",25/12/2026,1,\"[SEO]\"\n,x,,,,\nSite,Closed,,,,"));
 assert.deepEqual(rows.map((row) => [row.title, row.status, row.people, row.dueDate, row.priority, row.tags]), [["Logo", "ongoing", ["Asha", "Ravi"], "2026-12-25", "urgent", ["seo"]], ["Site", "completed", [], "", "medium", []]]);
 assert.throws(() => importRows([["x"]]), /Task name/);
+
+// What needs attention
+{
+  const noon = new Date(`${today()}T12:00:00`).getTime();
+  const boss = { id: "boss", name: "Boss", role: "employer" } as Member;
+  const emp = { id: "emp", name: "Asha Rao", role: "employee" } as Member;
+  const list = [
+    task("late", { dueDate: addDays(today(), -2) }),
+    task("now", { dueDate: today(), status: "ongoing" }),
+    task("next", { dueDate: addDays(today(), 1) }),
+    task("far", { dueDate: addDays(today(), 9) }),
+    task("rush", { priority: "urgent" }),
+    task("check", { status: "review", dueDate: addDays(today(), -1) }),
+    task("nobody", { employeeIds: [], dueDate: addDays(today(), 1) }),
+    task("done", { status: "completed", dueDate: addDays(today(), -5), completedAt: noon }),
+    task("secret", { isPrivate: true, createdBy: "emp", dueDate: addDays(today(), -9) }),
+  ];
+  const see = (user: Member, now = noon, extra = {}) => nudges({ user, employerId: "boss", tasks: list, projects: [], reminders: [], timer: null, nameOf: () => "Asha Rao", now, ...extra });
+  assert.deepEqual(see(emp).map((item) => [item.id, item.level]), [["task/secret", 3], ["task/late", 3], ["task/rush", 2], ["task/now", 2], ["task/next", 1]]);
+  assert.equal(see(emp, new Date(`${today()}T17:00:00`).getTime()).find((item) => item.id === "task/now")?.level, 3); // the evening before the deadline
+  const team = see(boss);
+  assert.deepEqual(team.filter((item) => item.level === 3).map((item) => item.id), ["task/check"]);
+  assert.ok(team.some((item) => item.id === "task/late" && item.note === "Asha: 2 days late"));
+  assert.ok(team.some((item) => item.id === "task/nobody" && item.note.startsWith("Nobody has this")));
+  assert.ok(!team.some((item) => item.id === "task/secret")); // private stays private
+  assert.equal(see(emp, noon, { reminders: [{ id: "r", text: "Call", at: noon - 1, taskId: "", by: "emp", createdAt: 1 }] })[0].id, "reminder/r");
+  assert.ok(see(emp, noon, { timer: { taskId: "now", taskTitle: "now", projectId: "", startedAt: noon - 5 * 3_600_000 } }).some((item) => item.id === "timer"));
+  assert.equal(sumUp(see(emp)), "2 to do now, 2 for today, 1 to watch");
+  assert.equal(doneToday(list, "emp", noon), 1);
+  assert.equal(fresh(see(emp), { "task/late/3": today() }, noon).length, 4); // told once a day
+  assert.equal(fresh(see(emp), {}, new Date(`${today()}T23:30:00`).getTime()).length, 0); // not at night
+}
+
+// Search
+{
+  const asha = { id: "emp", name: "Asha Rao", role: "employee" } as Member;
+  const make = (item: Task) => ({ id: item.id, kind: "Tasks", name: item.title, hint: "", words: taskWords(item, asha, () => "Asha Rao", project) });
+  const items = [make(task("1", { title: "Banner for Diwali", dueDate: today() })), make(task("2", { title: "Write blog", dueDate: addDays(today(), -1) })), make(task("3", { title: "Diwali budget", status: "completed" }))];
+  const ids = (text: string) => search(items, text).map((item) => item.id);
+  assert.deepEqual(ids("diwali"), ["1", "3"]);
+  assert.deepEqual(ids("overdue"), ["2"]);
+  assert.deepEqual(ids("asha today"), ["1"]);
+  assert.deepEqual(ids("blog write"), ["2"]);
+  assert.deepEqual(ids("diwlai"), ["1", "3"]); // two letters swapped
+  assert.deepEqual(ids("zzz"), []);
+  assert.deepEqual(marks("Diwali budget", "bud"), [{ text: "Diwali ", hit: false }, { text: "bud", hit: true }, { text: "get", hit: false }]);
+}
 console.log("ALL PASSED");

@@ -1,15 +1,15 @@
 import { Plus, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { createInvitedUser } from "../services/firebaseAuth";
-import { addMember, createProject, updateMember, updateProject, watchArticles, watchTemplates } from "../services/workspace";
+import { addMember, createProject, updateMember, updateProject, watchTemplates } from "../services/workspace";
 import { addTasks, newTask } from "./actions";
 import { useApp } from "./AppContext";
 import { AssigneePicker } from "./AssigneePicker";
 import { FILE_TYPES, readLink, readUpload } from "./files";
 import { PriorityOptions, readMinutes } from "./pickers";
-import { go, type Route } from "./route";
+import { go } from "./route";
 import { STARTER_TEMPLATES } from "./starterTemplates";
-import type { Article, Project, Repeat, TaskPriority, TaskType, Template } from "./types";
+import type { Project, Repeat, TaskPriority, TaskType, Template } from "./types";
 import { Modal, PasswordField, RichEditor, useSubmit, useWatch } from "./ui";
 import { COLORS, editedFields, field, newId, plural, readTags, REPEATS, tasksFromTemplate, today, whatsappLink } from "./utils";
 import { TYPES } from "./work";
@@ -357,55 +357,6 @@ export function MessageDialog({ title, phone: known, text: draft, onClose }: { t
           </a>
         </div>
       </div>
-    </Modal>
-  );
-}
-
-export function SearchDialog({ onClose }: { onClose: () => void }) {
-  const { who, tasks, projects, clients, spaces, openTask } = useApp();
-  const { data: articles } = useWatch<Article[]>((onData, onError) => watchArticles(who.ws, onData, onError), "articles");
-  const [text, setText] = useState("");
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (value: string) => words.every((word) => value.toLowerCase().includes(word));
-  const page = (route: Partial<Route>) => () => go(route);
-  const results = words.length
-    ? [
-        ...spaces.filter((item) => matches(item.name)).map((item) => ({ id: item.id, kind: "Space", name: item.name, open: page({ page: "space", id: item.id }) })),
-        ...projects.filter((item) => matches(`${item.name} ${item.clientName ?? ""}`)).map((item) => ({ id: item.id, kind: "Project", name: item.name, open: page({ page: "project", id: item.id }) })),
-        ...clients
-          .filter((item) => matches([item.name, item.contactName, item.email, item.phone, ...item.fields.map((row) => `${row.label} ${row.value}`)].join(" ")))
-          .map((item) => ({ id: item.id, kind: "Client", name: item.name, open: page({ page: "client", id: item.id }) })),
-        ...tasks.filter((item) => matches(`${item.title} ${(item.tags ?? []).join(" ")} #${item.id.slice(0, 8)}`)).map((item) => ({ id: item.id, kind: "Task", name: item.title, open: () => openTask(item.id) })),
-        ...(articles ?? []).filter((item) => matches(`${item.title} ${item.body}`)).map((item) => ({ id: item.id, kind: "Doc", name: item.title, open: page({ page: "article", id: item.id }) })),
-      ].slice(0, 30)
-    : [];
-  const pick = (result?: (typeof results)[number]) => {
-    if (!result) return;
-    onClose();
-    result.open();
-  };
-  return (
-    <Modal title="Search" onClose={onClose} className="wide">
-      <form
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          pick(results[0]);
-        }}
-      >
-        <input type="search" aria-label="Search everything" placeholder="Tasks, projects, clients, articles" value={text} onChange={(event) => setText(event.target.value)} />
-      </form>
-      <ul className="search-results">
-        {results.map((result) => (
-          <li key={`${result.kind}${result.id}`}>
-            <button type="button" onClick={() => pick(result)}>
-              <span>{result.name}</span>
-              <small>{result.kind}</small>
-            </button>
-          </li>
-        ))}
-        {words.length > 0 && !results.length && <li className="muted">Nothing found.</li>}
-      </ul>
     </Modal>
   );
 }

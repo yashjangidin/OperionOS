@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Who } from "../services/workspace";
+import type { Nudge } from "./nudge";
 import type { Client, Member, Project, Section, Space, Task, Template } from "./types";
 import type { SessionData } from "./useSession";
 
@@ -9,7 +10,6 @@ export type Dialog =
   | { kind: "client"; client?: Client }
   | { kind: "template"; template?: Template }
   | { kind: "message"; title: string; phone: string; text: string }
-  | { kind: "search" }
   | { kind: "import"; project: Project }
   | { kind: "stages"; project: Project }
   | { kind: "fields"; projectId: string }
@@ -32,6 +32,10 @@ export type AppValue = SessionData & {
   writeTask: (task: Task, patch: Partial<Task>) => Promise<void>; // for forms, which wait for the result
   askDeleteTask: (task: Task) => void;
   askDeleteProject: (project: Project) => void;
+  nudges: Nudge[]; // what needs attention, without what was hidden for now
+  later: (nudge: Nudge, hours: number) => void; // hides one for a while, on this device
+  putOff: number; // how many are hidden now
+  showPutOff: () => void;
   saveSections: (project: Project, sections: Section[]) => void;
 };
 

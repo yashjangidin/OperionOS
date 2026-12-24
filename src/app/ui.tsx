@@ -227,6 +227,11 @@ export function PageHead({ title, note, children }: { title: string; note?: stri
   );
 }
 
+// A click on the empty parts of a row or card counts as a click on its name. Its own buttons and fields keep theirs.
+export const onBlank = (open: () => void) => (event: MouseEvent) => {
+  if (event.target instanceof Element && !event.target.closest("button, a, input, select, textarea, label, summary") && !window.getSelection()?.toString()) open();
+};
+
 export function Meter({ value, label }: { value: number; label: string }) {
   return (
     <span className="meter" role="img" aria-label={`${label}: ${Math.round(value * 100)}%`}>

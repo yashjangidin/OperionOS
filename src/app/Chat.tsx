@@ -262,7 +262,7 @@ function Room({ channel, name }: { channel: Channel; name: string }) {
             </button>
           </p>
         )}
-        <RichEditor name="text" placeholder={`Write to ${name}. Enter sends, Shift + Enter makes a new line`} rows={2} maxLength={5000} people={readers} />
+        <RichEditor name="text" placeholder={`Write to ${name}. Enter sends, Shift + Enter makes a new line`} rows={2} maxLength={5000} required people={readers} />
         {sendError}
         <button className="primary-button" type="submit" disabled={busy}>
           <Send size={15} />

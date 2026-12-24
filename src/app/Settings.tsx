@@ -2,6 +2,7 @@ import { useState } from "react";
 import { changePassword } from "../services/firebaseAuth";
 import { exportAll, renameCompany, updateMember, watchAudit } from "../services/workspace";
 import { useApp } from "./AppContext";
+import { DesktopAlerts } from "./Helper";
 import type { AuditEntry } from "./types";
 import { download, Loading, PageHead, PasswordField, useSubmit, useWatch } from "./ui";
 import { field, today } from "./utils";
@@ -14,6 +15,7 @@ export default function Settings() {
       <div className="two-columns">
         <Profile />
         <Password />
+        <Alerts />
         {owner && <Company />}
         {owner && <Export />}
       </div>
@@ -51,6 +53,21 @@ function Profile() {
           Save
         </button>
       </form>
+    </section>
+  );
+}
+
+function Alerts() {
+  return (
+    <section className="card">
+      <h3>Desktop alerts</h3>
+      <div className="stack">
+        <p className="muted">
+          Deadlines, approvals, reminders and messages pop up on this computer while OperionOS is open, also behind other programs. When it is fully closed, nothing can arrive. Tip: in Chrome or Edge, install OperionOS from the menu of the browser
+          and let it start with the computer.
+        </p>
+        <DesktopAlerts />
+      </div>
     </section>
   );
 }

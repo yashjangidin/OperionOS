@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
-  publicDir: false,
+  publicDir: "static", // public/ holds large files of the old site that must not be published
   build: {
     rollupOptions: {
       output: {

@@ -446,7 +446,7 @@ function Subtasks({ task, canAdd }: { task: Task; canAdd: boolean }) {
             run(addTasks(app, [newTask(app, { title, projectId, sectionId, isPrivate, employeeIds, parentId: task.id })]));
           }}
         >
-          <input name="title" placeholder="Add a subtask" aria-label="Add a subtask" maxLength={200} />
+          <input name="title" placeholder="Add a subtask" aria-label="Add a subtask" maxLength={200} required />
           <button className="secondary-button" type="submit">
             Add
           </button>
@@ -616,7 +616,7 @@ function Checklist({ task, canEdit }: { task: Task; canEdit: boolean }) {
             event.currentTarget.reset();
           }}
         >
-          <input name="subtask" placeholder="Add a step" aria-label="Add a step" maxLength={200} />
+          <input name="subtask" placeholder="Add a step" aria-label="Add a step" maxLength={200} required />
           <button className="secondary-button" type="submit">
             Add
           </button>
@@ -749,7 +749,7 @@ function Feed({ task }: { task: Task }) {
             </button>
           </p>
         )}
-        <RichEditor name="comment" placeholder="Write a comment. Type @ to mention someone" rows={3} maxLength={5000} people={team.filter((person) => person.id !== user.id)} />
+        <RichEditor name="comment" placeholder="Write a comment. Type @ to mention someone" rows={3} maxLength={5000} required people={team.filter((person) => person.id !== user.id)} />
         {error}
         <div className="confirm-actions">
           {!task.isPrivate && (

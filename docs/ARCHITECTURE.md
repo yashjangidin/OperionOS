@@ -7,7 +7,9 @@ React single-page app (Vite, TypeScript). `src/main.tsx` mounts `src/app/Workspa
 | Part | File |
 |---|---|
 | Shell, pages, dialogs | `src/app/WorkspaceApp.tsx` |
-| Addresses (`#/project/ID/board?task=ID`) | `src/app/route.ts` |
+| Addresses (`#/project/ID/board?task=ID`, `?find=words` = search over the page) | `src/app/route.ts` |
+| Search inside the page; the matching itself (pure, tested) | `src/app/Search.tsx`, `find.ts` |
+| What needs attention now (pure, tested); Opi the helper; notifications of the computer | `src/app/nudge.ts`, `Helper.tsx`, `alerts.ts`, `static/sw.js` |
 | Live data for the signed-in person | `src/app/useSession.ts` |
 | Every database read and write | `src/services/workspace.ts` |
 | Rules of the product: who may do what, dates, repeats, filters | `src/app/utils.ts` |
@@ -44,3 +46,5 @@ React single-page app (Vite, TypeScript). `src/main.tsx` mounts `src/app/Workspa
 Hidden buttons are for comfort only. The rules file is what protects the data.
 
 Client passwords are never stored. A client's Access list says only which password manager holds them.
+
+Files served as they are live in `static/`. `public/` holds large images of the old site and is not published.

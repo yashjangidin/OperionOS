@@ -2,6 +2,7 @@ import { MessageCircle, Plus, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { clearNotices, deleteItem, markAllRead, markRead, savePrefs, updateMember } from "../services/workspace";
 import { useApp } from "./AppContext";
+import { NudgeRow } from "./Helper";
 import { go, type Page, routeHash } from "./route";
 import { type TaskGroup, TaskTable } from "./TaskTable";
 import type { Project, Role, Task } from "./types";
@@ -11,7 +12,7 @@ import { useTaskView } from "./views";
 import { addDays, canEditTask, COLUMNS, firstName, formatDate, formatToday, greeting, isOverdue, memberUpdate, plural, sortByDueDate, timeAgo, today } from "./utils";
 
 export function Home() {
-  const { user, workspace, manager, owner, projects, tasks, members, open } = useApp();
+  const { user, workspace, manager, owner, projects, tasks, members, nudges, open } = useApp();
   const mine = tasks.filter((task) => task.employeeIds.includes(user.id) && task.status !== "completed");
   const waiting = tasks.filter((task) => task.status === "review" && canEditTask(user, task, workspace.employerId));
   const late = manager ? tasks.filter((task) => isOverdue(task) && !task.isPrivate) : [];
@@ -53,6 +54,16 @@ export function Home() {
           </a>
         ))}
       </div>
+      {nudges.length > 0 && (
+        <section className="card start-with">
+          <h3>Start with {nudges.length === 1 ? "this" : "these"}</h3>
+          <ul>
+            {nudges.slice(0, 3).map((nudge) => (
+              <NudgeRow nudge={nudge} key={nudge.id} />
+            ))}
+          </ul>
+        </section>
+      )}
       {owner && !members.length && (
         <section className="card">
           <h3>Start here</h3>
@@ -323,7 +334,9 @@ export function Team() {
                       <span className="person-cell">
                         <Avatar person={member} className="person-avatar" />
                         <span>
-                          {member.name}
+                          <a href={routeHash({ page: "team", find: member.name })} title={`Tasks of ${member.name}`}>
+                            {member.name}
+                          </a>
                           <small>{[member.designation, member.email].filter(Boolean).join(" · ")}</small>
                         </span>
                       </span>

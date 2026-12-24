@@ -4,6 +4,7 @@ import { addTasks, changeTask, newTask } from "./actions";
 import { type AppValue, useApp } from "./AppContext";
 import { Cell, type Column, COLUMNS_ALL, DEFAULT_COLUMNS, PriorityOptions, StatusPick, useTeam } from "./pickers";
 import type { Task, TaskPriority } from "./types";
+import { onBlank } from "./ui";
 import { canChangeStatus, canEditTask, canSetStatus, errorText, field, hours, isOverdue, newId, plural } from "./utils";
 import { columnsFor, DEFAULT_STAGES, fieldNumber, firstStage, type Group, nest, NUMERIC, openBlockers, orderBefore, stageOf, toStage, TYPES } from "./work";
 
@@ -80,6 +81,7 @@ export function TaskTable({
         <div
           className={`task-row ${picked.includes(task.id) ? "picked" : ""} ${over === task.id ? "drop-line" : ""}`}
           style={{ "--depth": depth } as React.CSSProperties}
+          onClick={onBlank(() => openTask(task.id))}
           draggable={canDrag && canChangeStatus(user, task, workspace.employerId)}
           onDragStart={(event) => dragTask(event, task, group.id)}
           onDragOver={manual ? () => setOver(task.id) : undefined}

@@ -101,8 +101,10 @@ assert.deepEqual(parseInline("see https://x.test/a_b_c."), [{ text: "see " }, { 
 assert.equal(plainText("a **b**\n- c"), "a b - c");
 assert.ok(parseInline("[x](javascript:1)").every((part) => !part.href));
 assert.deepEqual(parseBlocks("# T\n- a\n- b\n\nend").map((block) => [block.type, block.lines.length]), [["h", 1], ["ul", 2], ["p", 1]]);
-const route = { page: "project" as const, id: "a-1", tab: "board", task: "t1" };
+const route = { page: "project" as const, id: "a-1", tab: "board", task: "t1", find: null };
 assert.deepEqual(parseRoute(routeHash(route)), route);
-assert.deepEqual(parseRoute("#/project/a%2Fb?task=../x"), { page: "project", id: "", tab: "", task: "" });
+assert.deepEqual(parseRoute("#/project/a%2Fb?task=../x"), { page: "project", id: "", tab: "", task: "", find: null });
+assert.deepEqual(parseRoute("#/home?find=a%20%26%20b&task=x1"), { page: "home", id: "", tab: "", task: "x1", find: "a & b" });
+assert.equal(parseRoute("#/home?find=").find, "");
 assert.equal(parseRoute("#/%E0%A4%A").page, "home");
 console.log("ALL PASSED");

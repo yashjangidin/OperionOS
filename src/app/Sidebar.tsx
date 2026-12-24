@@ -1,5 +1,5 @@
 import { Bot, BookOpen, Building2, ChartColumn, CheckCircle2, ChevronDown, ClipboardList, Clock, Folder, FolderKanban, Goal, House, Inbox, Layers, LayoutDashboard, LayoutTemplate, type LucideIcon, LogOut, Menu, MessagesSquare, Plus, Presentation, Settings, Star, Trash2, Users } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { signOutFirebase } from "../services/firebaseAuth";
 import { savePrefs } from "../services/workspace";
 import { useApp } from "./AppContext";
@@ -30,15 +30,24 @@ const MORE: Link[] = [
   { page: "trash", label: "Trash", Icon: Trash2 },
   { page: "settings", label: "Settings", Icon: Settings },
 ];
+export const PAGES = [...MAIN, ...MORE];
 const PARENT: Partial<Record<Page, Page>> = { client: "clients", article: "articles" };
 
-export function Sidebar({ route, unread, onHide }: { route: Route; unread: number; onHide: () => void }) {
+export function Sidebar({ route, unread, onHide, onLeave }: { route: Route; unread: number; onHide: () => void; onLeave: () => void }) {
   const { user, who, projects, spaces, tasks, channels, prefs, manager, open, run } = useApp();
   const active = PARENT[route.page] ?? route.page;
   const closed = prefs.closed ?? [];
   const toggle = (id: string) => run(savePrefs(who, { closed: closed.includes(id) ? closed.filter((item) => item !== id) : [...closed, id] }));
-  // "More" starts closed, everything else open.
-  const isClosed = (id: string) => (id === "more" ? !closed.includes(id) && !MORE.some((item) => item.page === active) : closed.includes(id));
+  // "More" starts closed, everything else open. One of its own pages opens it too, until it is closed by hand.
+  const inMore = MORE.some((item) => item.page === active);
+  const [more, setMore] = useState<boolean | null>(null);
+  useEffect(() => setMore(null), [active]);
+  const moreOpen = more ?? (inMore || closed.includes("more"));
+  const isClosed = (id: string) => (id === "more" ? !moreOpen : closed.includes(id));
+  const press = (id: string) => {
+    if (id === "more") setMore(!moreOpen);
+    if (id !== "more" || closed.includes(id) === moreOpen) toggle(id); // for "more", saved means open
+  };
   const newChat = channels.some((channel) => channel.lastBy !== user.id && channel.lastAt > (prefs.readAt?.[channel.id] ?? 0) && channel.memberIds.includes(user.id));
   const link = ({ page, label, Icon }: Link) => (
     <a className={`sidebar-nav-item ${active === page ? "active" : ""}`} href={routeHash({ page })} aria-current={active === page ? "page" : undefined} key={page}>
@@ -54,13 +63,15 @@ export function Sidebar({ route, unread, onHide }: { route: Route; unread: numbe
       <span>{project.name}</span>
     </a>
   );
-  const branch = (id: string, name: ReactNode, children: ReactNode, action?: ReactNode) => (
+  const branch = (id: string, name: ReactNode, children: ReactNode, action?: ReactNode, link = false) => (
     <div className="tree" key={id}>
       <div className="tree-head">
-        <button type="button" aria-expanded={!isClosed(id)} aria-label="Show or hide" onClick={() => toggle(id)}>
+        {/* A plain name opens and closes the group; a name that is a link leaves that to the arrow. */}
+        <button className={link ? "" : "tree-toggle"} type="button" aria-expanded={!isClosed(id)} aria-label={link ? "Show or hide" : undefined} onClick={() => press(id)}>
           <ChevronDown className={`section-chevron ${isClosed(id) ? "collapsed" : ""}`} size={14} />
+          {!link && name}
         </button>
-        {name}
+        {link && name}
         {action}
       </div>
       {!isClosed(id) && <div className="tree-body">{children}</div>}
@@ -73,12 +84,14 @@ export function Sidebar({ route, unread, onHide }: { route: Route; unread: numbe
     const name = page === "project" ? projects.find((item) => item.id === id)?.name : page === "space" ? (id === "all" ? "Everything" : spaces.find((item) => item.id === id)?.name) : tasks.find((item) => item.id === id)?.title;
     return name ? [{ key, name, href: page === "task" ? routeHash({ ...route, task: id }) : routeHash({ page: page as Page, id }) }] : [];
   });
-  const more = MORE.filter((item) => manager || !item.manager);
+  const moreLinks = MORE.filter((item) => manager || !item.manager);
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" onClick={(event) => event.target instanceof Element && event.target.closest("a") && onLeave()}>
       <div className="sidebar-brand">
-        <Logo />
-        <span>OperionOS</span>
+        <a href="#/home" title="Home">
+          <Logo />
+          OperionOS
+        </a>
         <button className="sidebar-collapse-button" type="button" onClick={onHide} aria-label="Hide menu" title="Hide menu">
           <Menu size={18} />
         </button>
@@ -87,7 +100,7 @@ export function Sidebar({ route, unread, onHide }: { route: Route; unread: numbe
         <nav className="sidebar-nav" aria-label="Main">
           {MAIN.map(link)}
         </nav>
-        {branch("more", <span className="tree-name">More</span>, <nav className="sidebar-nav" aria-label="More">{more.map(link)}</nav>)}
+        {branch("more", <span className="tree-name">More</span>, <nav className="sidebar-nav" aria-label="More">{moreLinks.map(link)}</nav>)}
         {favourites.length > 0 &&
           branch(
             "favourites",
@@ -140,6 +153,7 @@ export function Sidebar({ route, unread, onHide }: { route: Route; unread: numbe
                   <Plus size={14} />
                 </button>
               ),
+              true,
             );
           })}
         </nav>
@@ -154,11 +168,13 @@ export function Sidebar({ route, unread, onHide }: { route: Route; unread: numbe
         <nav aria-label="Projects">{loose.map(projectLink)}</nav>
       </div>
       <div className="sidebar-user">
-        <Avatar person={user} className="person-avatar" />
-        <span>
-          {user.name}
-          <small>{user.designation}</small>
-        </span>
+        <a href="#/settings" title="Your settings">
+          <Avatar person={user} className="person-avatar" />
+          <span>
+            {user.name}
+            <small>{user.designation}</small>
+          </span>
+        </a>
         <button type="button" aria-label="Sign out" title="Sign out" onClick={() => void signOutFirebase()}>
           <LogOut size={16} />
         </button>

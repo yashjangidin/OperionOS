@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, FolderKanban, Pencil, Plus, X } from "lucide-react"
 import { useState } from "react";
 import { changeItem, deleteItem, deleteTask, saveItem, updateProject, watchTrash } from "../services/workspace";
 import { addTasks, newTask } from "./actions";
+import { turnAlerts } from "./alerts";
 import { useApp } from "./AppContext";
 import { type DialogProps, RowsField } from "./Dialogs";
 import { QuickInput, Star } from "./pickers";
@@ -310,12 +311,12 @@ export function ReminderDialog({ taskId = "", text = "", onClose, onDone }: Dial
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     const at = new Date(field(form, "at")).getTime();
     if (!field(form, "text") || Number.isNaN(at)) throw new Error("Write what and when.");
-    if ("Notification" in window && Notification.permission === "default") void Notification.requestPermission();
+    if ("Notification" in window && Notification.permission === "default") void turnAlerts(true);
     await saveItem(who, "reminders", { id: newId(), text: field(form, "text"), at, taskId, by: who.id, createdAt: Date.now() } as never);
     onDone("Reminder set.");
   }, "Could not set the reminder.");
   return (
-    <Modal title="Remind me" subtitle="It shows in your inbox, and on screen while OperionOS is open." onClose={onClose}>
+    <Modal title="Remind me" subtitle="It shows in your inbox, and on your desktop while OperionOS is open." onClose={onClose}>
       <form className="stack" onSubmit={onSubmit}>
         <input name="text" placeholder="What about?" aria-label="What about" defaultValue={text} maxLength={300} required />
         <label>

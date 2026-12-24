@@ -1,14 +1,17 @@
-import { AlarmClock, Building2, CheckCircle2, FolderKanban, Layers, Lock, Menu, Moon, Plus, Search, Square, Sun, X } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { AlarmClock, Building2, CheckCircle2, FolderKanban, Layers, Lock, Menu, Moon, Plus, Square, Sun, X } from "lucide-react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { signInWithEmail, signOutFirebase, signUpWithEmail } from "../services/firebaseAuth";
 import { createWorkspace, deleteProject, switchTimer, updateProject, watchTask, type Who } from "../services/workspace";
 import { changeTask } from "./actions";
 import { AppProvider, type AppValue, type Dialog, useApp } from "./AppContext";
 import { AuthScreen } from "./AuthScreen";
-import { InviteDialog, MessageDialog, ProjectDialog, SearchDialog, TaskDialog } from "./Dialogs";
+import { InviteDialog, MessageDialog, ProjectDialog, TaskDialog } from "./Dialogs";
+import { Helper } from "./Helper";
 import { Home, Inbox, MyTasks, Projects, Team } from "./Home";
+import { type Nudge, nudges } from "./nudge";
 import { ProjectView } from "./ProjectView";
-import { go, goOver, leaveOver, type Route, useRoute } from "./route";
+import { go, goOver, leaveOver, parseRoute, type Route, useRoute } from "./route";
+import { openSearch, Search } from "./Search";
 import { Sidebar } from "./Sidebar";
 import { FieldsDialog, ImportDialog, ReminderDialog, SpaceDialog, SpacePage, StagesDialog, Trash } from "./Spaces";
 import { TaskDetail } from "./TaskDetail";
@@ -121,6 +124,26 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
     [people],
   );
   const nameOf = (id: string) => lookup.get(id)?.name ?? "Former member";
+  const now = useMinute();
+  const { hidden, hide, showAll } = useHidden(user.id);
+  const pressing = useMemo(
+    () => nudges({ user, employerId: workspace.employerId, tasks: data.tasks, projects: data.projects, reminders: data.reminders, timer: data.timer, nameOf, now: Date.now() }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [user, workspace, data.tasks, data.projects, data.reminders, data.timer, lookup, now],
+  );
+  const urgent = useMemo(() => pressing.filter((item) => !(hidden[`${item.id}/${item.level}`] > Date.now())), [pressing, hidden]);
+  const [room, setRoom] = useState<HTMLElement | null>(null);
+  const finding = route.find !== null;
+  // Search covers the page without closing it; afterwards the page is where it was.
+  const place = useRef(0);
+  useLayoutEffect(() => {
+    window.scrollTo(0, finding ? 0 : place.current);
+  }, [finding]);
+  useEffect(() => {
+    const keep = () => !finding && (place.current = window.scrollY);
+    window.addEventListener("scroll", keep, { passive: true });
+    return () => window.removeEventListener("scroll", keep);
+  }, [finding]);
   const due = useDueReminders(data.reminders, (reminder) => setMessage(`Reminder: ${reminder.text}`));
   const unread = notices.filter((notice) => !notice.read).length + due.length;
 
@@ -144,7 +167,7 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
     const keys = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setDialog((current) => current ?? { kind: "search" });
+        openSearch();
       }
       if (event.key === "Escape") {
         setCreateOpen(false);
@@ -178,8 +201,9 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
     setMessage(text);
   };
   const close = () => setDialog(null);
-  const openTask = (task: string) => goOver({ ...route, task });
-  const closeTask = () => leaveOver({ ...route, task: "" });
+  // From the address, not from `route`: the words being searched may be newer there.
+  const openTask = (task: string) => goOver({ ...parseRoute(window.location.hash), task });
+  const closeTask = () => leaveOver({ ...parseRoute(window.location.hash), task: "" });
 
   const app: AppValue = {
     ...data,
@@ -226,16 +250,20 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
         go({ page: "projects" });
         run(deleteProject(who, item), "Project deleted.");
       }),
+    nudges: urgent,
+    later: hide,
+    putOff: pressing.length - urgent.length,
+    showPutOff: showAll,
     saveSections: (item, sections) => run(updateProject(who, item.id, { sections })),
   };
 
   return (
     <AppProvider value={app}>
       <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""} ${menuOpen ? "menu-open" : ""}`}>
-        <Sidebar route={route} unread={unread} onHide={() => (menuOpen ? setMenuOpen(false) : setCollapsed(true))} />
+        <Sidebar route={route} unread={unread} onHide={() => (menuOpen ? setMenuOpen(false) : setCollapsed(true))} onLeave={() => setMenuOpen(false)} />
         <button className="menu-shade" type="button" tabIndex={-1} aria-label="Close menu" onClick={() => setMenuOpen(false)} />
         <main className="workspace-content">
-          <header className="topbar">
+          <header className={`topbar ${finding ? "finding" : ""}`}>
             <button
               className={`sidebar-toggle-button ${collapsed ? "" : "phone-only"}`}
               type="button"
@@ -247,12 +275,10 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
             >
               <Menu size={19} />
             </button>
-            <strong className="topbar-company">{workspace.companyName}</strong>
-            <button className="search-button" type="button" onClick={() => open({ kind: "search" })}>
-              <Search size={16} />
-              <span>Search</span>
-              <kbd>Ctrl K</kbd>
-            </button>
+            <a className="topbar-company" href="#/home" title="Home">
+              {workspace.companyName}
+            </a>
+            <Search route={route} room={room} />
             <TimerChip />
             <ThemeButton />
             <div className="create-wrap">
@@ -300,15 +326,19 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
               {syncError}
             </div>
           )}
-          <Suspense fallback={<Loading error="" />}>
-            {/* One broken page keeps the menu usable; opening another page starts fresh. */}
-            <ErrorBoundary key={route.page}>
-              <div className="page" key={route.id}>
-                <PageBody route={route} data={data} manager={manager} />
-              </div>
-            </ErrorBoundary>
-          </Suspense>
+          <div ref={setRoom} />
+          <div hidden={finding}>
+            <Suspense fallback={<Loading error="" />}>
+              {/* One broken page keeps the menu usable; opening another page starts fresh. */}
+              <ErrorBoundary key={route.page}>
+                <div className="page" key={route.id}>
+                  <PageBody route={route} data={data} manager={manager} />
+                </div>
+              </ErrorBoundary>
+            </Suspense>
+          </div>
         </main>
+        <Helper now={now} />
         {/* Above every window, so a failed save is never hidden behind one. */}
         <div className="toast">
           {error ? (
@@ -327,7 +357,6 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
         {route.task && <OpenTask taskId={route.task} key={route.task} tasks={data.tasks} ws={who.ws} onClose={closeTask} />}
         <Suspense fallback={null}>
           {dialog?.kind === "invite" && <InviteDialog onClose={close} onDone={finish} />}
-          {dialog?.kind === "search" && <SearchDialog onClose={close} />}
           {dialog?.kind === "message" && <MessageDialog {...dialog} onClose={close} />}
           {dialog?.kind === "client" && <ClientDialog client={dialog.client} onClose={close} onDone={finish} />}
           {dialog?.kind === "template" && <TemplateDialog template={dialog.template} onClose={close} onDone={finish} />}
@@ -453,16 +482,41 @@ export function useDueReminders(reminders: Reminder[], announce: (reminder: Remi
       if (announced.has(item.id)) continue;
       announced.add(item.id);
       announce(item);
-      if ("Notification" in window && Notification.permission === "granted") {
-        try {
-          new Notification("OperionOS", { body: item.text });
-        } catch {
-          // Android only allows these from a service worker; the inbox still shows it.
-        }
-      }
     }
   });
   return due;
+}
+
+// Moves on by itself, so "today" and "late" stay right in a window that is open all day.
+function useMinute() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return now;
+}
+
+// What someone put off for a few hours, on this device.
+function useHidden(userId: string) {
+  const key = `operion-later-${userId}`;
+  const [hidden, setHidden] = useState<Record<string, number>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? "{}") ?? {};
+    } catch {
+      return {};
+    }
+  });
+  const save = (next: Record<string, number>) => {
+    setHidden(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // Only this visit then.
+    }
+  };
+  const hide = (nudge: Nudge, hours: number) => save({ ...Object.fromEntries(Object.entries(hidden).filter(([, until]) => until > Date.now())), [`${nudge.id}/${nudge.level}`]: Date.now() + hours * 3_600_000 });
+  return { hidden, hide, showAll: () => save({}) };
 }
 
 function TimerChip() {
