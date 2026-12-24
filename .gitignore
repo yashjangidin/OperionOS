@@ -9,3 +9,9 @@ npm-debug.log*
 *.tsbuildinfo
 build.log
 hts-cache/
+.env
+.env.local
+.env.*.local
+*-debug.log
+backups/
+KNOWLEDGE_TRANSFER.md

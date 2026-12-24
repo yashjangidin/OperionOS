@@ -1,0 +1,105 @@
+// npm test
+import assert from "node:assert/strict";
+import type { Member, Task } from "./types.ts";
+import { parseBlocks, parseInline, plainText } from "./richText.ts";
+import { parseRoute, routeHash } from "./route.ts";
+import { STARTER_TEMPLATES } from "./starterTemplates.ts";
+import { addDays, addMonth, canChangeStatus, canDeleteTask, canEditTask, canSetStatus, changeNotices, clientUpdate, csv, deadlineGradient, describeChange, filterTasks, hours, NO_FILTER, nextRound, nextStatus, readTags, safeUrl, tasksFromTemplate, templateFromTasks, timeAgo, whatsappLink, formatDate, isOverdue, isoDay, sortByDueDate, today, weekDays, weekSpan } from "./utils.ts";
+
+// Early morning in India is still yesterday in UTC.
+assert.equal(isoDay(new Date(2026, 11, 23, 0, 30)), "2026-12-23");
+assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+assert.equal(formatDate(""), "No date");
+assert.equal(formatDate("2026-12-23"), "Dec 23");
+const week = weekDays("2026-12-23"); // Wednesday
+assert.deepEqual([week[0].iso, week[3].iso, week[3].label, week[6].iso], ["2026-12-20", "2026-12-23", "WED", "2026-12-26"]);
+const span = (assignedDate: string, dueDate: string) => weekSpan({ assignedDate, dueDate }, week);
+assert.deepEqual(span("2026-12-23", "2026-12-24"), { first: 3, last: 4 });
+assert.deepEqual(span("2026-12-01", "2026-12-21"), { first: 0, last: 1 });
+assert.deepEqual(span("2026-12-26", "2027-01-05"), { first: 6, last: 6 });
+assert.deepEqual(span("", "2026-12-25"), { first: 5, last: 5 });
+assert.deepEqual(span("2026-12-24", "2026-12-23"), { first: 3, last: 4 });
+assert.equal(span("2026-12-01", "2026-12-19"), null);
+assert.equal(span("2026-12-27", "2026-12-28"), null);
+assert.equal(span("", ""), null);
+assert.ok(!deadlineGradient({ assignedDate: "", dueDate: "2026-12-25" }).includes("NaN"));
+assert.equal(isOverdue({ dueDate: addDays(today(), -1), status: "ongoing" }), true);
+assert.equal(isOverdue({ dueDate: addDays(today(), -1), status: "completed" }), false);
+assert.equal(isOverdue({ dueDate: today(), status: "assigned" }), false);
+assert.equal(isOverdue({ dueDate: "", status: "assigned" }), false);
+
+const task = (extra: Partial<Task>): Task => ({ id: "t", title: "T", description: "", employeeIds: ["emp"], createdBy: "boss", assignedDate: "", dueDate: "", status: "assigned", priority: "medium", projectId: "p", sectionId: "", isPrivate: false, createdAt: 1, ...extra });
+assert.deepEqual(sortByDueDate([task({ title: "none" }), task({ title: "late", dueDate: "2026-12-30" }), task({ title: "soon", dueDate: "2026-12-24" })]).map((t) => t.title), ["soon", "late", "none"]);
+const who = (id: string, role: Member["role"]): Member => ({ id, role, name: id, email: "", designation: "", workspaceId: "w", companyName: "" });
+const boss = who("boss", "employer"), admin = who("adm", "admin"), emp = who("emp", "employee"), other = who("emp2", "employee");
+const shared = task({}), owners = task({ employeeIds: ["boss"] }), secret = task({ isPrivate: true, createdBy: "emp" });
+const can = (user: Member, t: Task) => [canEditTask(user, t, "boss"), canChangeStatus(user, t, "boss"), canDeleteTask(user, t)];
+assert.deepEqual(can(boss, shared), [true, true, true]);
+assert.deepEqual(can(admin, shared), [true, true, false]);
+assert.deepEqual(can(admin, owners), [false, false, false]);
+assert.deepEqual(can(emp, shared), [false, true, false]);
+assert.deepEqual(can(other, shared), [false, false, false]);
+assert.deepEqual(can(emp, secret), [true, true, true]);
+assert.deepEqual(can(boss, secret), [false, false, false]);
+
+// Approval
+const review = task({ needsApproval: true, status: "review" });
+assert.equal(nextStatus(task({ status: "ongoing", needsApproval: true }), false), "review");
+assert.equal(nextStatus(task({ status: "ongoing" }), false), "completed");
+assert.equal(nextStatus(review, true), "completed");
+assert.equal(nextStatus(review, false), "ongoing");
+assert.equal(canSetStatus(emp, review, "boss", "completed"), false);
+assert.equal(canSetStatus(admin, review, "boss", "completed"), true);
+assert.equal(canChangeStatus(emp, task({ needsApproval: true, status: "completed" }), "boss"), false);
+
+// Repeat
+assert.equal(addMonth("2027-01-31"), "2027-02-28");
+assert.equal(addMonth("2026-12-15"), "2027-01-15");
+assert.equal(nextRound(task({ repeat: "" })), null);
+assert.equal(nextRound(task({ repeat: "daily" })), null); // no date to count from
+const round = nextRound(task({ repeat: "weekly", assignedDate: today(), dueDate: addDays(today(), 1), status: "completed", subtasks: [{ id: "a", title: "a", done: true }] }));
+assert.deepEqual([round?.assignedDate, round?.dueDate, round?.status, round?.subtasks?.[0].done], [addDays(today(), 7), addDays(today(), 8), "assigned", false]);
+assert.equal(nextRound(task({ repeat: "daily", dueDate: addDays(today(), -10) }))?.dueDate, today()); // missed days are skipped
+
+// Templates
+for (const template of STARTER_TEMPLATES) assert.ok(template.tasks.length > 0 && template.tasks.length <= 60);
+const plan = tasksFromTemplate({ tasks: [{ title: "a", description: "", days: 3, subtasks: ["x"] }] }, { projectId: "p", start: "2026-12-30", employeeId: "emp", createdBy: "boss" });
+assert.deepEqual([plan[0].dueDate, plan[0].subtasks?.[0].title], ["2027-01-02", "x"]);
+assert.deepEqual(templateFromTasks(plan), [{ title: "a", description: "", days: 3, subtasks: ["x"] }]);
+
+// History, inbox, filters
+const nameOf = (id: string) => id.toUpperCase();
+assert.equal(describeChange(shared, { status: "ongoing", dueDate: "2026-12-24" }, nameOf), "moved it to Ongoing, set the due date to Dec 24");
+assert.equal(describeChange(shared, { employeeIds: ["emp2"] }, nameOf), "assigned EMP2, removed EMP");
+assert.equal(describeChange(shared, { subtasks: [] }, nameOf), "");
+assert.deepEqual(changeNotices(review, { status: "ongoing" })[0].to, ["emp"]);
+assert.deepEqual(changeNotices(shared, { status: "completed" })[0].to, ["boss"]);
+assert.deepEqual(changeNotices(secret, { status: "completed" }), []);
+const late = task({ title: "Logo", dueDate: addDays(today(), -1), tags: ["design"] });
+assert.deepEqual(filterTasks([shared, late], { ...NO_FILTER, due: "overdue" }), [late]);
+assert.deepEqual(filterTasks([shared, late], { ...NO_FILTER, text: "DESIGN" }), [late]);
+assert.deepEqual(filterTasks([shared, late], { ...NO_FILTER, person: "nobody" }), []);
+assert.equal(hours(90), "1 h 30 min");
+assert.equal(hours(0), "0 min");
+assert.equal(timeAgo(0, 5 * 60_000), "5 min ago");
+assert.deepEqual(readTags("SEO, seo , , Web "), ["seo", "web"]);
+
+// Text that leaves the app
+assert.equal(csv([["=1+1", 'a "b", c', 5, -3]]), "\ufeff'=1+1,\"a \"\"b\"\", c\",5,-3");
+assert.equal(whatsappLink("+91 98-7", "a & b"), "https://wa.me/91987?text=a%20%26%20b");
+assert.ok(clientUpdate({ name: "Acme", contactName: "" }, [], "Us").includes("No open work"));
+assert.equal(safeUrl("javascript:alert(1)"), "");
+assert.equal(safeUrl("example.com/a"), "https://example.com/a");
+assert.equal(safeUrl("example.com:8080"), "https://example.com:8080/");
+
+// Formatting and addresses
+assert.deepEqual(parseInline("a **b** _c_ ++d++"), [{ text: "a " }, { text: "b", style: "bold" }, { text: " " }, { text: "c", style: "italic" }, { text: " " }, { text: "d", style: "underline" }]);
+assert.deepEqual(parseInline("see https://x.test/a_b_c."), [{ text: "see " }, { text: "https://x.test/a_b_c", href: "https://x.test/a_b_c" }, { text: "." }]);
+assert.equal(plainText("a **b**\n- c"), "a b - c");
+assert.ok(parseInline("[x](javascript:1)").every((part) => !part.href));
+assert.deepEqual(parseBlocks("# T\n- a\n- b\n\nend").map((block) => [block.type, block.lines.length]), [["h", 1], ["ul", 2], ["p", 1]]);
+const route = { page: "project" as const, id: "a-1", tab: "board", task: "t1" };
+assert.deepEqual(parseRoute(routeHash(route)), route);
+assert.deepEqual(parseRoute("#/project/a%2Fb?task=../x"), { page: "project", id: "", tab: "", task: "" });
+assert.equal(parseRoute("#/%E0%A4%A").page, "home");
+console.log("ALL PASSED");

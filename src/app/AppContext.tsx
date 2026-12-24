@@ -1,0 +1,39 @@
+import { createContext, useContext } from "react";
+import type { Who } from "../services/workspace";
+import type { Client, Member, Project, Section, Task, Template } from "./types";
+import type { SessionData } from "./useSession";
+
+export type Dialog =
+  | { kind: "invite" }
+  | { kind: "project"; project?: Project; clientId?: string; templateId?: string }
+  | { kind: "client"; client?: Client }
+  | { kind: "template"; template?: Template }
+  | { kind: "message"; title: string; phone: string; text: string }
+  | { kind: "search" }
+  | { kind: "task"; projectId: string | null | undefined }; // null = private, undefined = ask for the project
+
+export type AppValue = SessionData & {
+  who: Who;
+  manager: boolean; // employer or admin
+  owner: boolean;
+  members: Member[]; // active team without the owner, A-Z
+  lookup: Map<string, Member>; // everyone, including removed people, by id
+  nameOf: (id: string) => string;
+  open: (dialog: Dialog) => void;
+  openTask: (taskId: string) => void;
+  run: (write: Promise<unknown>, done?: string) => void; // reports the result of a save
+  confirm: (title: string, message: string, action: () => void) => void;
+  saveTask: (task: Task, patch: Partial<Task>, done?: string) => void;
+  askDeleteTask: (task: Task) => void;
+  askDeleteProject: (project: Project) => void;
+  saveSections: (project: Project, sections: Section[]) => void;
+};
+
+const AppContext = createContext<AppValue | null>(null);
+export const AppProvider = AppContext.Provider;
+
+export function useApp() {
+  const value = useContext(AppContext);
+  if (!value) throw new Error("useApp needs AppProvider.");
+  return value;
+}

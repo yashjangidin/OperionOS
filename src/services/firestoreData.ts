@@ -1,9 +1,8 @@
-import { collection, doc, getDocs, getDoc, getFirestore, onSnapshot, query, serverTimestamp, setDoc, where, type Unsubscribe } from "firebase/firestore";
-import { firebaseApp } from "./firebaseAuth";
+import { collection, doc, getDocs, getDoc, onSnapshot, query, serverTimestamp, setDoc, where, type Unsubscribe } from "firebase/firestore";
+import { db } from "./firebaseAuth";
 
 type RemoteRecord = Record<string, unknown>;
 
-export const db = firebaseApp ? getFirestore(firebaseApp) : null;
 export const hasFirestore = Boolean(db);
 
 const userDocId = (email: string) => email.trim().toLowerCase();

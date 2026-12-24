@@ -4,4 +4,12 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   publicDir: false,
+  build: {
+    rollupOptions: {
+      output: {
+        // Changes rarely, so browsers keep it between releases.
+        manualChunks: { firebase: ["firebase/app", "firebase/auth", "firebase/firestore"], react: ["react", "react-dom", "react-dom/client"] },
+      },
+    },
+  },
 });

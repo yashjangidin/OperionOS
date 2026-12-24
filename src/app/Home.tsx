@@ -1,0 +1,327 @@
+import { LayoutGrid, MessageCircle, Plus, Trash2, UserPlus } from "lucide-react";
+import { useState } from "react";
+import { clearNotices, markRead, updateMember } from "../services/workspace";
+import { useApp } from "./AppContext";
+import { go } from "./route";
+import { type TaskGroup, TaskTable, useTaskFilter } from "./TaskTable";
+import type { Project, Role, Task } from "./types";
+import { Avatar, Meter, PageHead } from "./ui";
+import { useProgress } from "./useProgress";
+import { addDays, canEditTask, COLUMNS, firstName, formatDate, formatToday, greeting, initials, isOverdue, memberUpdate, plural, sortByDueDate, timeAgo, today } from "./utils";
+
+export function Home() {
+  const { user, workspace, manager, owner, projects, tasks, members, open } = useApp();
+  const mine = tasks.filter((task) => task.employeeIds.includes(user.id) && task.status !== "completed");
+  const waiting = tasks.filter((task) => task.status === "review" && canEditTask(user, task, workspace.employerId));
+  const late = manager ? tasks.filter((task) => isOverdue(task) && !task.isPrivate) : [];
+  const shown = projects.filter((project) => !project.archived).slice(-6).reverse();
+  return (
+    <>
+      <div className="home-head">
+        <div>
+          <p>{formatToday()}</p>
+          <h2>
+            {greeting()}, <span>{firstName(user.name)}</span>
+          </h2>
+        </div>
+        <div className="page-actions">
+          <button className="secondary-button" type="button" onClick={() => open({ kind: "task", projectId: null })}>
+            <Plus size={16} />
+            Private task
+          </button>
+          {manager && (
+            <button className="primary-button" type="button" onClick={() => open({ kind: "project" })}>
+              <Plus size={16} />
+              New project
+            </button>
+          )}
+        </div>
+      </div>
+      {owner && !members.length && (
+        <section className="card">
+          <h3>Start here</h3>
+          <p className="muted">Add your team, then create a project and give out the first tasks.</p>
+          <button className="secondary-button" type="button" onClick={() => open({ kind: "invite" })}>
+            <UserPlus size={16} />
+            Add employee
+          </button>
+        </section>
+      )}
+      {waiting.length > 0 && (
+        <section className="card">
+          <TaskTable showProject groups={[{ id: "review", name: "Waiting for your approval", tasks: sortByDueDate(waiting) }]} />
+        </section>
+      )}
+      <section className="card">
+        <TaskTable showProject groups={[{ id: "mine", name: "My open tasks", tasks: sortByDueDate(mine).slice(0, 12), empty: "Nothing open. Enjoy the quiet." }]} />
+        {mine.length > 12 && (
+          <a className="link-button" href="#/tasks">
+            See all {mine.length}
+          </a>
+        )}
+      </section>
+      {late.length > 0 && (
+        <section className="card">
+          <TaskTable showProject groups={[{ id: "late", name: "Overdue in the team", tasks: sortByDueDate(late).slice(0, 12) }]} />
+          {late.length > 12 && <p className="muted">And {late.length - 12} more. See Reports.</p>}
+        </section>
+      )}
+      <section className="card">
+        <h3>Recent projects</h3>
+        {shown.length ? <ProjectCards projects={shown} /> : <p className="muted">No projects yet.</p>}
+      </section>
+    </>
+  );
+}
+
+function ProjectCards({ projects }: { projects: Project[] }) {
+  const { manager } = useApp();
+  const progress = useProgress(projects);
+  return (
+    <div className="card-grid">
+      {projects.map((project) => {
+        const { done, total } = progress(project.id);
+        return (
+          <a className="item-card" href={`#/project/${project.id}`} key={project.id}>
+            <span className="project-dot" style={{ background: project.color }}>
+              <LayoutGrid size={16} />
+            </span>
+            <strong>{project.name}</strong>
+            <small>
+              {[project.clientName, `${done} of ${plural(total, manager ? "task" : "own task")} done`, project.dueDate && `due ${formatDate(project.dueDate)}`].filter(Boolean).join(" · ")}
+            </small>
+            <Meter value={total ? done / total : 0} label={`${project.name} progress`} />
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Projects() {
+  const { projects, manager, open } = useApp();
+  const [archived, setArchived] = useState(false);
+  const [text, setText] = useState("");
+  const query = text.trim().toLowerCase();
+  const shown = projects.filter((project) => Boolean(project.archived) === archived && `${project.name} ${project.clientName ?? ""}`.toLowerCase().includes(query));
+  return (
+    <>
+      <PageHead title="Projects">
+        {manager && (
+          <button className="primary-button" type="button" onClick={() => open({ kind: "project" })}>
+            <Plus size={16} />
+            New project
+          </button>
+        )}
+      </PageHead>
+      <div className="filter-bar">
+        <input type="search" placeholder="Find a project or client" aria-label="Find a project" value={text} onChange={(event) => setText(event.target.value)} />
+        <label className="check">
+          <input type="checkbox" checked={archived} onChange={(event) => setArchived(event.target.checked)} />
+          Archived
+        </label>
+      </div>
+      {shown.length ? <ProjectCards projects={shown} /> : <div className="empty-state">{archived ? "No archived projects." : "No projects found."}</div>}
+    </>
+  );
+}
+
+export function MyTasks() {
+  const { user, tasks, open } = useApp();
+  const { shown, bar } = useTaskFilter(tasks.filter((task) => task.employeeIds.includes(user.id)));
+  const now = today();
+  const week = addDays(now, 7);
+  const groups: TaskGroup[] = [];
+  const add = (id: string, name: string, test: (task: Task) => boolean) => {
+    const list = shown.filter(test);
+    if (list.length) groups.push({ id, name, tasks: list });
+  };
+  const openOn = (test: (due: string) => boolean) => (task: Task) => task.status !== "completed" && test(task.dueDate);
+  add("late", "Overdue", openOn((due) => Boolean(due) && due < now));
+  add("today", "Today", openOn((due) => due === now));
+  add("week", "Next 7 days", openOn((due) => due > now && due <= week));
+  add("later", "Later", openOn((due) => due > week));
+  add("none", "No date", openOn((due) => !due));
+  add("done", "Completed", (task) => task.status === "completed");
+  return (
+    <>
+      <PageHead title="My tasks">
+        <button className="primary-button" type="button" onClick={() => open({ kind: "task", projectId: null })}>
+          <Plus size={16} />
+          Private task
+        </button>
+      </PageHead>
+      {bar}
+      {groups.length ? (
+        <section className="card">
+          <TaskTable showProject groups={groups} />
+        </section>
+      ) : (
+        <div className="empty-state">No tasks here.</div>
+      )}
+    </>
+  );
+}
+
+export function Inbox() {
+  const { user, who, tasks, notices, lookup, nameOf, openTask, run } = useApp();
+  const unread = notices.filter((notice) => !notice.read);
+  const due = sortByDueDate(tasks.filter((task) => task.employeeIds.includes(user.id) && task.status !== "completed" && task.dueDate && task.dueDate <= today()));
+  return (
+    <>
+      <PageHead title="Inbox" note={unread.length ? `${unread.length} unread` : "All read"}>
+        {unread.length > 0 && (
+          <button className="secondary-button" type="button" onClick={() => run(markRead(who, unread.map((notice) => notice.id)))}>
+            Mark all read
+          </button>
+        )}
+        {notices.length > 0 && (
+          <button className="secondary-button" type="button" onClick={() => run(clearNotices(who, notices.map((notice) => notice.id)), "Inbox cleared.")}>
+            Clear
+          </button>
+        )}
+      </PageHead>
+      {due.length > 0 && (
+        <section className="card">
+          <TaskTable showProject groups={[{ id: "due", name: "Due today or overdue", tasks: due }]} />
+        </section>
+      )}
+      <section className="card">
+        {notices.length ? (
+          <ul className="notice-list">
+            {notices.map((notice) => (
+              <li key={notice.id}>
+                <button
+                  className={notice.read ? "" : "unread"}
+                  type="button"
+                  onClick={() => {
+                    if (!notice.read) run(markRead(who, [notice.id]));
+                    if (notice.taskId) openTask(notice.taskId);
+                  }}
+                >
+                  <Avatar person={lookup.get(notice.from)} />
+                  <span>
+                    <strong>{nameOf(notice.from)}</strong> {notice.text}
+                  </span>
+                  <small>{timeAgo(notice.createdAt)}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No messages. New tasks, comments and approvals show up here.</p>
+        )}
+      </section>
+    </>
+  );
+}
+
+export function Team() {
+  const { who, owner, members, tasks, open, confirm, run } = useApp();
+  return (
+    <>
+      <PageHead title="Team" note={plural(members.length, "member")}>
+        {owner && (
+          <button className="primary-button" type="button" onClick={() => open({ kind: "invite" })}>
+            <UserPlus size={16} />
+            Add employee
+          </button>
+        )}
+      </PageHead>
+      {members.length ? (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Access</th>
+                {COLUMNS.slice(0, 3).map((column) => (
+                  <th className="number" key={column.status}>
+                    {column.title}
+                  </th>
+                ))}
+                <th className="number">Overdue</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((member) => {
+                const own = tasks.filter((task) => task.employeeIds.includes(member.id));
+                return (
+                  <tr key={member.id}>
+                    <td>
+                      <span className="person-cell">
+                        <span className="person-avatar">{initials(member.name)}</span>
+                        <span>
+                          {member.name}
+                          <small>{[member.designation, member.email].filter(Boolean).join(" · ")}</small>
+                        </span>
+                      </span>
+                    </td>
+                    <td>
+                      {owner ? (
+                        <select
+                          aria-label={`Access for ${member.name}`}
+                          value={member.role}
+                          onChange={(event) => {
+                            const role = event.target.value as Role;
+                            run(updateMember(who, member.email, { role }, `Gave ${member.name} ${role === "admin" ? "admin" : "team"} access`), `${member.name} updated.`);
+                          }}
+                        >
+                          <option value="employee">Team</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                      ) : member.role === "admin" ? (
+                        "Admin"
+                      ) : (
+                        "Team"
+                      )}
+                    </td>
+                    {COLUMNS.slice(0, 3).map((column) => (
+                      <td className="number" key={column.status}>
+                        {own.filter((task) => task.status === column.status).length}
+                      </td>
+                    ))}
+                    <td className="number">{own.filter(isOverdue).length}</td>
+                    <td className="row-buttons">
+                      <button
+                        type="button"
+                        title="Task list for WhatsApp"
+                        aria-label={`Message ${member.name} their tasks`}
+                        onClick={() => open({ kind: "message", title: `Tasks for ${member.name}`, phone: member.phone ?? "", text: memberUpdate(member, tasks) })}
+                      >
+                        <MessageCircle size={16} />
+                      </button>
+                      {owner && (
+                        <button
+                          type="button"
+                          title="Remove from team"
+                          aria-label={`Remove ${member.name}`}
+                          onClick={() =>
+                            confirm("Remove from team", `Remove ${member.name}? They lose access now. Their tasks stay.`, () =>
+                              run(updateMember(who, member.email, { active: false }, `Removed ${member.name} from the team`), `${member.name} removed.`),
+                            )
+                          }
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="empty-state">No team members yet.</div>
+      )}
+      <p className="muted">
+        Team: sees own tasks. Admin: sees and gives out all shared work. Only the owner can delete work and change access.{" "}
+        <button className="link-button" type="button" onClick={() => go({ page: "reports" })}>
+          See workload report
+        </button>
+      </p>
+    </>
+  );
+}

@@ -1,35 +1,32 @@
-# Production Deployment
+# Deployment
 
-## Vercel
+## Release
 
-Vercel can build this project directly from GitHub:
+This is the first release on the new data layout. Nobody should work in the app during steps 3 to 5 (about 10 minutes).
 
-- Framework preset: `Vite`
-- Build command: `npm run build`
-- Output directory: `dist`
-- Install command: `npm install`
+`OPERION_TOKEN` = output of `gcloud auth print-access-token`.
 
-The Vite configuration must write the build output. Do not set `build.write` to `false` for a hosted deployment.
+1. `npm run check`, then push the release to a branch and wait for a green Vercel preview build.
+2. `firebase deploy --only firestore:indexes`. Harmless for the old site. Wait until every index says Enabled, or lists stay empty.
+3. `firebase deploy --only firestore:rules`. From here the old site cannot save, so nothing gets lost during the move.
+4. `node tools/migrate.mjs`, look at the counts, then `node tools/migrate.mjs --write`. It saves a backup in `backups/` first. Running it twice is safe.
+5. Push to `main`. Vercel publishes it. `vercel.json` adds the security headers.
+6. Sign in as owner, admin and employee and open one project each. Everyone reloads the page.
 
-## Environment Variables
+### Way back
 
-Copy the names from `.env.example` into Vercel. Configure Firebase client variables for browser authentication and Firestore. Configure `VITE_AUTH_API_URL` only if the OTP API is deployed separately. Keep `RESEND_API_KEY` and other server secrets in the server deployment environment only.
+1. In Vercel, Deployments, pick the previous one, Instant Rollback.
+2. Put the previous rules file back and deploy it.
+3. `node tools/migrate.mjs --restore backups/FILE.json` puts the old lists back. Work done after the release stays stored, but the old site does not show it. Do not run `--write` again after that without checking: it would overwrite newer edits of the same tasks.
 
-## Firebase Checklist
+Before every later release: `npm run check`, then push to `main`.
 
-1. Create or select a Firebase project.
-2. Enable the authentication providers used by the app.
-3. Create a Firestore database.
-4. Add the Vercel domain under Authentication authorized domains.
-5. Write and test Firestore Security Rules for workspace membership and roles.
-6. Confirm employee accounts cannot read or mutate unrelated workspaces.
+## Settings
 
-## Launch Checklist
+- Vercel needs the `VITE_FIREBASE_*` names from `.env.example`. They are safe in a browser; the rules protect the data.
+- Firebase: turn on email and password sign-in, and add the site's domain under Authentication, Settings, Authorized domains.
+- The security headers allow only this site and Firebase. A new outside service must be added to `Content-Security-Policy` in `vercel.json`.
 
-- Run `npm run build` locally.
-- Test employer, admin, and employee accounts separately.
-- Verify multiple assignees and creator history.
-- Verify browser back/forward navigation.
-- Verify mobile and desktop layouts.
-- Confirm no `.env` files, API keys, passwords, or generated build artifacts are committed.
-- Enable Vercel preview deployments and test before production promotion.
+## Backup
+
+Settings, Export gives the owner one JSON file with the company's data. Do it weekly and keep it off this computer. Firebase's own scheduled backups need the paid plan. Private tasks, comments, task history and uploaded files are not in it.
