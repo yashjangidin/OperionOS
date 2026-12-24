@@ -244,7 +244,8 @@ service cloud.firestore {
             textOrEmpty(c.website, 500) && c.status in ['onboarding', 'active', 'paused', 'ended'] && textOrEmpty(c.notes, 20000) &&
             c.links is list && c.links.size() <= 30 && c.access is list && c.access.size() <= 30 &&
             c.fields is list && c.fields.size() <= 30 && c.createdAt is number && c.get('informedAt', 0) is number &&
-            c.keys().hasOnly(['name', 'contactName', 'email', 'phone', 'website', 'status', 'notes', 'links', 'access', 'fields', 'createdAt', 'updatedAt', 'informedAt']);
+            c.get('services', []) is list && c.get('services', []).size() <= 30 && c.get('brief', {}) is map && c.get('brief', {}).size() <= 600 &&
+            c.keys().hasOnly(['name', 'contactName', 'email', 'phone', 'website', 'status', 'notes', 'links', 'access', 'fields', 'services', 'brief', 'createdAt', 'updatedAt', 'informedAt']);
         }
         allow read: if isManager(ws);
         allow create, update: if isManager(ws) && validClient(request.resource.data);
@@ -253,9 +254,9 @@ service cloud.firestore {
 
       match /templates/{template} {
         allow read: if isManager(ws);
-        allow create, update: if isManager(ws) && text(request.resource.data.name, 120) && textOrEmpty(request.resource.data.description, 1000) &&
+        allow create, update: if isManager(ws) && text(request.resource.data.name, 120) && textOrEmpty(request.resource.data.description, 1000) && textOrEmpty(request.resource.data.get('service', ''), 40) &&
           request.resource.data.tasks is list && request.resource.data.tasks.size() > 0 && request.resource.data.tasks.size() <= 60 &&
-          request.resource.data.keys().hasOnly(['name', 'description', 'tasks', 'createdAt', 'updatedAt']);
+          request.resource.data.keys().hasOnly(['name', 'description', 'service', 'tasks', 'createdAt', 'updatedAt']);
         allow delete: if isManager(ws);
       }
 

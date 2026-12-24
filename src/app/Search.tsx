@@ -83,7 +83,7 @@ export function Search({ route, room }: { route: Route; room: HTMLElement | null
         return { id: item.id, kind: "Tasks", name: item.title, hint: project?.name ?? (item.isPrivate ? "Private" : ""), words: taskWords(item, user, nameOf, project) };
       }),
       ...projects.map((item) => ({ id: item.id, kind: "Projects", name: item.name, hint: [item.clientName, item.archived && "Archived"].filter(Boolean).join(" · "), words: `${item.clientName ?? ""} project` })),
-      ...clients.map((item) => ({ id: item.id, kind: "Clients", name: item.name, hint: item.contactName, words: [item.contactName, item.email, item.phone, ...item.fields.map((row) => `${row.label} ${row.value}`), "client"].join(" ") })),
+      ...clients.map((item) => ({ id: item.id, kind: "Clients", name: item.name, hint: item.contactName, words: [item.contactName, item.email, item.phone, ...Object.values(item.brief ?? {}), ...item.fields.map((row) => `${row.label} ${row.value}`), "client"].join(" ") })),
       ...(articles ?? []).map((item) => ({ id: item.id, kind: "Docs", name: item.title, hint: item.category, words: `${item.category} ${item.body}` })),
       ...people
         .filter((item) => item.active !== false)

@@ -314,7 +314,12 @@ export async function createTasks(who: Who, tasks: Task[], batch = writeBatch(db
   for (const { id, ...task } of tasks) {
     batch.set(taskRef(who.ws, id), { ...task, updatedAt: serverTimestamp() });
     addEvent(batch, who, id, "event", "created this task");
-    addNotices(batch, who, task.employeeIds, id, `gave you a task: ${task.title}`);
+  }
+  // A whole plan at once is one message, not one for each task. It opens the task that is due first.
+  for (const person of new Set(tasks.flatMap((task) => task.employeeIds))) {
+    const own = tasks.filter((task) => task.employeeIds.includes(person)).sort((a, b) => (a.dueDate || "9").localeCompare(b.dueDate || "9"));
+    if (own.length > 3) addNotices(batch, who, [person], own[0].id, `gave you ${own.length} tasks, first: ${own[0].title}`);
+    else for (const task of own) addNotices(batch, who, [person], task.id, `gave you a task: ${task.title}`);
   }
   await batch.commit();
 }
@@ -442,6 +447,10 @@ export async function saveClient(who: Who, { id, ...data }: Client, projectIds: 
   addAudit(batch, who, `${changed ? "Changed" : "Added"} the client ${data.name}`);
   await batch.commit();
 }
+export const saveServices = (who: Who, clientId: string, services: string[]) => updateDoc(doc(list(who.ws, "clients"), clientId), { services, updatedAt: serverTimestamp() });
+// One answer at a time, so two people can fill in the same client.
+export const saveAnswer = (who: Who, clientId: string, question: string, value: string) =>
+  updateDoc(doc(list(who.ws, "clients"), clientId), { [`brief.${question}`]: value || deleteField(), updatedAt: serverTimestamp() });
 export const markInformed = (who: Who, clientId: string) => updateDoc(doc(list(who.ws, "clients"), clientId), { informedAt: Date.now(), updatedAt: serverTimestamp() });
 export async function deleteClient(who: Who, client: Client, projectIds: string[]) {
   const batch = writeBatch(db!);

@@ -213,12 +213,17 @@ const client = { name: "C", contactName: "", email: "", phone: "", website: "", 
 await allow("admin adds client", () => setDoc(sub(admin, "clients", "c1"), client));
 await deny("worker reads clients", () => getDocs(collection(emp, "operionWorkspaces", ws, "clients")));
 await deny("worker adds client", () => setDoc(sub(emp, "clients", "c2"), client));
+await allow("admin sets a client's services", () => updateDoc(sub(admin, "clients", "c1"), { services: ["seo"] }));
+await allow("admin saves one answer", () => updateDoc(sub(admin, "clients", "c1"), { "brief.cms": "WordPress" }));
+await deny("worker saves an answer", () => updateDoc(sub(emp, "clients", "c1"), { "brief.cms": "Wix" }));
+await deny("answers that are not a map", () => updateDoc(sub(admin, "clients", "c1"), { brief: "x" }));
 await deny("client with a password field", () => setDoc(sub(admin, "clients", "c3"), { ...client, password: "x" }));
 await deny("admin deletes client", () => deleteDoc(sub(admin, "clients", "c1")));
 await allow("owner deletes client", () => deleteDoc(sub(boss, "clients", "c1")));
 await allow("project linked to a client", () => updateDoc(J(admin, "p1"), { clientId: "c1", clientName: "C", dueDate: "2026-12-31", archived: false }));
 await deny("project with a bad date", () => updateDoc(J(admin, "p1"), { dueDate: "x" }));
 await allow("admin saves template", () => setDoc(sub(admin, "templates", "t1"), { name: "T", description: "", tasks: [{ title: "a" }], createdAt: 1 }));
+await allow("template for a service", () => setDoc(sub(admin, "templates", "t1"), { name: "T", description: "", service: "seo", tasks: [{ title: "a" }], createdAt: 1 }));
 await deny("empty template", () => setDoc(sub(admin, "templates", "t2"), { name: "T", description: "", tasks: [], createdAt: 1 }));
 await deny("worker saves template", () => setDoc(sub(emp, "templates", "t3"), { name: "T", description: "", tasks: [{ title: "a" }], createdAt: 1 }));
 const article = (by) => ({ title: "A", category: "", body: "b", updatedBy: by, updatedAt: serverTimestamp() });

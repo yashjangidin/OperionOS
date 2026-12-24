@@ -149,12 +149,14 @@ export type Client = {
   links: { label: string; url: string }[];
   access: { label: string; username: string; kept: string }[]; // kept = where the password is, never the password
   fields: { label: string; value: string }[];
+  services?: string[]; // ids from questions.ts
+  brief?: Record<string, string>; // the answer to each onboarding question
   createdAt: number;
   informedAt?: number; // the last update written for them
 };
 
 export type TemplateTask = { title: string; description: string; days: number; subtasks: string[] };
-export type Template = { id: string; name: string; description: string; tasks: TemplateTask[]; createdAt: number };
+export type Template = { id: string; name: string; description: string; tasks: TemplateTask[]; service?: string; createdAt: number };
 export type Article = { id: string; title: string; category: string; body: string; updatedBy: string; updatedAt: number; parentId?: string; projectId?: string };
 export type TimeEntry = { id: string; taskId: string; taskTitle: string; projectId: string; by: string; minutes: number; date: string; note: string; billable?: boolean; createdAt: number };
 export type Notice = { id: string; to: string; from: string; text: string; taskId: string; read: boolean; createdAt: number };

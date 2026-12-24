@@ -6,7 +6,7 @@ import { changeTask } from "./actions";
 import { AppProvider, type AppValue, type Dialog, useApp } from "./AppContext";
 import { AuthScreen } from "./AuthScreen";
 import { WrapDialog } from "./Day";
-import { InviteDialog, MessageDialog, ProjectDialog, TaskDialog } from "./Dialogs";
+import { InviteDialog, MessageDialog, TaskDialog } from "./Dialogs";
 import { Helper } from "./Helper";
 import { Home, Inbox, MyTasks, Projects, Team } from "./Home";
 import { type Nudge, nudges } from "./nudge";
@@ -26,6 +26,7 @@ import { descendants, openBlockers } from "./work";
 // Loaded when first opened, so the first screen stays fast.
 const Clients = lazy(() => import("./Clients"));
 const ClientDialog = lazy(() => import("./Clients").then((module) => ({ default: module.ClientDialog })));
+const ProjectDialog = lazy(() => import("./ProjectDialog").then((module) => ({ default: module.ProjectDialog })));
 const Templates = lazy(() => import("./Templates"));
 const TemplateDialog = lazy(() => import("./Templates").then((module) => ({ default: module.TemplateDialog })));
 const Articles = lazy(() => import("./Articles"));

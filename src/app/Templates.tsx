@@ -3,6 +3,7 @@ import { useState } from "react";
 import { deleteTemplate, saveTemplate, watchTemplates } from "../services/workspace";
 import { useApp } from "./AppContext";
 import type { DialogProps } from "./Dialogs";
+import { sectionsFor, serviceName, SERVICES } from "./questions.ts";
 import { STARTER_TEMPLATES } from "./starterTemplates";
 import type { Template } from "./types";
 import { Loading, Modal, PageHead, useSubmit, useWatch } from "./ui";
@@ -13,6 +14,7 @@ export default function Templates() {
   const { data, error } = useWatch<Template[]>((onData, onError) => watchTemplates(who.ws, onData, onError), "templates");
   const card = (template: Omit<Template, "createdAt">, own?: Template) => (
     <article className="item-card" key={template.id}>
+      {template.service && <span className="chip">{serviceName(template.service)}</span>}
       <strong>{template.name}</strong>
       <small>{template.description || "No description."}</small>
       <details>
@@ -25,6 +27,18 @@ export default function Templates() {
           ))}
         </ol>
       </details>
+      {template.service && (
+        <details>
+          <summary>{plural(sectionsFor([template.service]).reduce((sum, section) => sum + section.questions.length, 0), "question")} for the client</summary>
+          <ol>
+            {sectionsFor([template.service]).map((section) => (
+              <li key={section.id}>
+                {section.title} <small>{section.questions.length}</small>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
       <div className="page-actions">
         <button className="secondary-button" type="button" onClick={() => open({ kind: "project", templateId: template.id })}>
           Use
@@ -72,6 +86,7 @@ export function TemplateDialog({ template, onClose, onDone }: DialogProps & { te
       id: template?.id || newId(),
       name,
       description: field(form, "description"),
+      service: field(form, "service"),
       createdAt: template?.createdAt || Date.now(),
       tasks: filled.map((task) => ({
         title: task.title.trim(),
@@ -87,6 +102,17 @@ export function TemplateDialog({ template, onClose, onDone }: DialogProps & { te
       <form className="stack" onSubmit={onSubmit}>
         <input name="name" placeholder="Template name" aria-label="Template name" defaultValue={template?.name} maxLength={120} required />
         <input name="description" placeholder="When to use it" aria-label="Description" defaultValue={template?.description} maxLength={1000} />
+        <label>
+          Service, so a new client gets its questions
+          <select name="service" defaultValue={template?.service ?? ""}>
+            <option value="">Any</option>
+            {SERVICES.map((service) => (
+              <option value={service.id} key={service.id}>
+                {service.name}
+              </option>
+            ))}
+          </select>
+        </label>
         {tasks.map((task, index) => (
           <fieldset className="template-task" key={task.key}>
             <legend>Task {index + 1}</legend>

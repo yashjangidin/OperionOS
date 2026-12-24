@@ -11,6 +11,8 @@ React single-page app (Vite, TypeScript). `src/main.tsx` mounts `src/app/Workspa
 | Search inside the page; the matching itself (pure, tested) | `src/app/Search.tsx`, `find.ts` |
 | My day, wrap-up, Team today, the one-line task box; their logic (pure, tested) | `src/app/Day.tsx`, `plan.ts`, `quick.ts` |
 | Chat: list and groups, one open chat, photos and voice; unread and read logic (pure, tested) | `src/app/Chat.tsx`, `ChatRoom.tsx`, `ChatMedia.tsx`, `chats.ts` |
+| Onboarding: questions per service (data, tested), and the form that saves each answer | `src/app/questions.ts`, `Onboarding.tsx` |
+| Ready-made project plans (data) and the project window | `src/app/starterTemplates.ts`, `ProjectDialog.tsx` |
 | What needs attention now (pure, tested); Opi the helper; notifications of the computer | `src/app/nudge.ts`, `Helper.tsx`, `alerts.ts`, `static/sw.js` |
 | Live data for the signed-in person | `src/app/useSession.ts` |
 | Every database read and write | `src/services/workspace.ts` |

@@ -302,6 +302,7 @@ kbd { margin-left: auto; font: inherit; font-size: 12px; }
 .two-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0 18px; align-items: start; }
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 256px), 1fr)); gap: 14px; }
 .item-card { display: grid; align-content: start; justify-items: start; gap: 8px; padding: 18px; color: var(--text); text-decoration: none; transition: background-color 0.15s, transform 0.2s var(--ease); }
+.item-card .chip { text-transform: none; }
 .item-card strong { font-size: 15px; font-weight: 600; }
 .card .item-card { background: var(--hover); border-radius: 20px; }
 a.item-card:hover { background: var(--soft); transform: translateY(-2px); }
@@ -309,6 +310,18 @@ a.item-card:hover { background: var(--soft); transform: translateY(-2px); }
 .item-card summary { cursor: pointer; font-weight: 600; }
 .item-card ol { padding: 8px 0 0 20px; list-style: decimal; }
 .item-card .page-actions { margin-top: auto; padding-top: 6px; }
+.onboarding > * + * { margin-top: 12px; }
+.onboarding .panel-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; }
+.onboarding h4 { margin: 18px 0 8px; }
+.onboarding details { padding: 12px 0; border-top: 1.5px solid var(--rule); }
+.onboarding summary .chip { margin-left: 10px; text-transform: none; }
+.onboarding-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.answers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; margin: 12px 0; }
+.answer { display: grid; gap: 5px; align-content: start; min-width: 0; }
+.answer.wide { grid-column: 1 / -1; }
+.answer > span { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; font-weight: 600; }
+.answer textarea { field-sizing: content; min-height: 64px; max-height: 320px; }
+.answer-checks { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .meter { display: block; width: 100%; height: 8px; overflow: hidden; background: var(--rule); border-radius: 99px; }
 .meter span { display: block; height: 100%; background: var(--green); border-radius: 99px; transition: width 0.5s var(--ease); }
 .meter-cell { display: grid; grid-template-columns: minmax(80px, 1fr) 52px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }

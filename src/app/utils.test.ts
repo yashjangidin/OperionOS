@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { Member, Task } from "./types.ts";
 import { parseBlocks, parseInline, plainText } from "./richText.ts";
 import { parseRoute, routeHash } from "./route.ts";
+import { answered, askText, GENERAL, sectionsFor, SERVICES } from "./questions.ts";
 import { STARTER_TEMPLATES } from "./starterTemplates.ts";
 import { addDays, addMonth, canChangeStatus, canDeleteTask, canEditTask, canSetStatus, changeNotices, clientUpdate, csv, deadlineTone, describeChange, editedFields, hours, nextRound, readTags, safeUrl, tasksFromTemplate, templateFromTasks, timeAgo, whatsappLink, formatDate, isOverdue, isoDay, sortByDueDate, today, weekDays, weekSpan } from "./utils.ts";
 
@@ -60,7 +61,26 @@ assert.deepEqual([round?.assignedDate, round?.dueDate, round?.status, round?.sub
 assert.equal(nextRound(task({ repeat: "daily", dueDate: addDays(today(), -10) }))?.dueDate, today()); // missed days are skipped
 
 // Templates
-for (const template of STARTER_TEMPLATES) assert.ok(template.tasks.length > 0 && template.tasks.length <= 60);
+for (const template of STARTER_TEMPLATES) {
+  assert.ok(template.tasks.length > 0 && template.tasks.length <= 60);
+  assert.ok(!template.service || SERVICES.some((service) => service.id === template.service), template.id);
+  assert.ok(template.tasks.every((item, at) => !at || item.days >= template.tasks[at - 1].days), `${template.id} is out of order`);
+}
+assert.equal(new Set(STARTER_TEMPLATES.map((template) => template.id)).size, STARTER_TEMPLATES.length);
+
+// Onboarding
+const everything = sectionsFor(SERVICES.map((service) => service.id)).flatMap((section) => section.questions);
+const written = [...GENERAL, ...SERVICES.flatMap((service) => service.sections)].flatMap((section) => section.questions).filter((item) => !item.id.startsWith("acc"));
+assert.equal(new Set(written.map((item) => item.id)).size, written.length); // two questions with one id would share an answer
+assert.ok(everything.length <= 600 && everything.every((item) => /^[a-zA-Z0-9]+$/.test(item.id) && (item.options ?? []).every((option) => item.kind === "pick" || !option.includes(", "))));
+assert.equal(new Set(everything.map((item) => item.id)).size, everything.length); // a shared login is asked once
+assert.ok(SERVICES.every((service) => STARTER_TEMPLATES.some((template) => template.service === service.id)));
+const fresh = answered({ services: ["seo"] });
+assert.ok(fresh.done === 0 && fresh.total > 130);
+assert.equal(answered({ services: ["seo"], brief: { cms: "WordPress", accGsc: "Asked", accGa: "Received", gone: "x" } }).done, 2);
+const seoAccess = sectionsFor(["seo"]).find((section) => section.id === "seo-access")!;
+assert.match(askText({ contactName: "Rao", brief: { accGa: "Received" } }, seoAccess, "Us"), /Hello Rao,[^]*Google Search Console[^]*Do not send passwords/);
+assert.doesNotMatch(askText({ contactName: "", brief: { accGa: "Received" } }, seoAccess, "Us"), /Analytics/);
 const plan = tasksFromTemplate({ tasks: [{ title: "a", description: "", days: 3, subtasks: ["x"] }] }, { projectId: "p", start: "2026-12-30", employeeId: "emp", createdBy: "boss" });
 assert.deepEqual([plan[0].dueDate, plan[0].subtasks?.[0].title], ["2027-01-02", "x"]);
 assert.deepEqual(templateFromTasks(plan), [{ title: "a", description: "", days: 3, subtasks: ["x"] }]);
