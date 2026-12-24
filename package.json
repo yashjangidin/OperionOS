@@ -9,7 +9,7 @@
     "build": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc.json && vite build --configLoader runner --emptyOutDir false",
     "preview": "vite preview --host 127.0.0.1",
     "practice": "node tools/emulators.mjs auth,firestore \"node tools/practice.mjs\"",
-    "test": "node src/app/utils.test.ts && node tools/migrate.test.mjs",
+    "test": "node src/app/utils.test.ts && node src/app/work.test.ts && node tools/migrate.test.mjs",
     "test:rules": "node tools/emulators.mjs firestore \"node rules-tests/test.mjs\"",
     "check": "npm run build && npm test && npm run test:rules"
   },

@@ -98,7 +98,8 @@ await allow("owner private task", () => setDoc(T(boss, "pb"), task("boss", ["bos
 await deny("private task for another person", () => setDoc(T(boss, "x3"), task("boss", ["emp"], { isPrivate: true })));
 await deny("bad status", () => setDoc(T(boss, "x4"), task("boss", ["emp"], { status: "zzz" })));
 await deny("bad date", () => setDoc(T(boss, "x5"), task("boss", ["emp"], { dueDate: "soon" })));
-await deny("no assignee", () => setDoc(T(boss, "x6"), task("boss", [])));
+await allow("task without a person", () => setDoc(T(boss, "x6"), task("boss", [])));
+await deny("private task without a person", () => setDoc(T(emp, "x9"), task("emp", [], { isPrivate: true })));
 
 await allow("employee task query", () => tasks(emp, where("employeeIds", "array-contains", "emp")));
 await deny("employee reads all tasks", () => tasks(emp));
@@ -248,6 +249,117 @@ await allow("owner reads audit", () => getDocs(query(collection(boss, "operionWo
 await deny("admin reads audit", () => getDocs(collection(admin, "operionWorkspaces", ws, "audit")));
 await deny("owner deletes an audit line", () => deleteDoc(sub(boss, "audit", "l1")));
 await deny("owner changes an audit line", () => updateDoc(sub(boss, "audit", "l1"), { text: "x" }));
+
+// ClickUp-style features
+const item = (extra = {}) => ({ name: "N", createdAt: 1, updatedAt: serverTimestamp(), ...extra });
+for (const kind of ["spaces", "fields", "automations", "goals", "dashboards", "forms"]) {
+  await allow(`admin saves ${kind}`, () => setDoc(sub(admin, kind, "k"), item()));
+  await deny(`worker saves ${kind}`, () => setDoc(sub(emp, kind, "w"), item()));
+  await allow(`worker reads ${kind}`, () => getDocs(collection(emp, "operionWorkspaces", ws, kind)));
+  await deny(`stranger reads ${kind}`, () => getDocs(collection(rival, "operionWorkspaces", ws, kind)));
+}
+await deny("unknown list", () => setDoc(sub(boss, "madeup", "k"), item()));
+await deny("generic list cannot reach reminders", () => setDoc(sub(boss, "reminders", "k"), item()));
+await allow("goal with an owner", () => setDoc(sub(admin, "goals", "g"), item({ ownerIds: ["emp"], targets: [] })));
+await allow("goal owner updates numbers", () => edit(sub(emp, "goals", "g"), { targets: [{ id: "a" }] }));
+await deny("goal owner renames goal", () => edit(sub(emp, "goals", "g"), { name: "x" }));
+await deny("other worker updates goal", () => edit(sub(emp2, "goals", "g"), { targets: [] }));
+
+const full = { stageId: "s1", type: "bug", blockedBy: ["a"], linkIds: ["b"], custom: { f: 1 }, estimate: 60, points: 3, watcherIds: ["emp2"], order: 1, statusAt: 1, statusMs: { a: 5 }, priority: "urgent", repeat: "biweekly" };
+await allow("task with every new field", () => setDoc(T(boss, "full"), task("boss", ["emp"], full)));
+await allow("worker fills a custom field", () => updateDoc(T(emp, "full"), { "custom.g": "x", updatedAt: serverTimestamp() }));
+await allow("worker moves to another stage", () => edit(T(emp, "full"), { stageId: "s2", statusAt: 2, statusMs: { a: 9 } }));
+await deny("worker changes the estimate", () => edit(T(emp, "full"), { estimate: 5 }));
+await deny("worker changes dependencies", () => edit(T(emp, "full"), { blockedBy: [] }));
+await allow("watcher opens the task", () => getDoc(T(emp2, "full")));
+await deny("watcher changes the task", () => edit(T(emp2, "full"), { status: "ongoing" }));
+await deny("worker trashes a task", () => edit(T(emp, "full"), { status: "trashed" }));
+await allow("admin trashes a task", () => edit(T(admin, "full"), { status: "trashed", trashedFrom: "assigned" }));
+await deny("worker takes a task out of the trash", () => edit(T(emp, "full"), { status: "assigned" }));
+await allow("trash list", () => tasks(admin, where("isPrivate", "==", false), where("status", "==", "trashed"), newest, limit(200)));
+await allow("own trash list", () => tasks(emp, where("employeeIds", "array-contains", "emp"), where("status", "==", "trashed"), newest, limit(200)));
+await allow("restore", () => edit(T(admin, "full"), { status: "assigned" }));
+
+await allow("worker adds own subtask", () => setDoc(T(emp, "s1"), task("emp", ["emp"], { parentId: "full" })));
+await deny("worker adds a subtask for a colleague", () => setDoc(T(emp, "s2"), task("emp", ["emp2"], { parentId: "full" })));
+await deny("worker adds a subtask to someone else's task", () => setDoc(T(emp2, "s3"), task("emp2", ["emp2"], { parentId: "full" })));
+await deny("worker adds a subtask in another project", () => setDoc(T(emp, "s4"), task("emp", ["emp"], { parentId: "full", projectId: "p9" })));
+await allow("worker renames own subtask", () => edit(T(emp, "s1"), { title: "New", dueDate: "2027-01-01" }));
+await deny("worker hands own subtask over", () => edit(T(emp, "s1"), { employeeIds: ["emp2"] }));
+await deny("worker renames the boss's task", () => edit(T(emp, "full"), { title: "x" }));
+
+const auto = (extra = {}) => item({ active: true, projectId: "", when: "status", toStatus: "review", set: { priority: "low" }, addPeople: ["emp2"], replacePeople: false, addTags: ["qa"], dueInDays: null, newTask: { title: "Check it", employeeIds: ["emp2"] }, ...extra });
+await allow("automation", () => setDoc(sub(boss, "automations", "a1"), auto()));
+await allow("automation that is off", () => setDoc(sub(boss, "automations", "a2"), auto({ active: false })));
+const byAuto = { autoId: "a1", priority: "low", employeeIds: ["emp", "emp2"], tags: ["qa"] };
+await allow("task for automation", () => setDoc(T(boss, "au"), task("boss", ["emp"])));
+await deny("automation before its trigger", () => edit(T(emp, "au"), byAuto));
+await allow("worker triggers it", () => edit(T(emp, "au"), { status: "review" }));
+await deny("automation with another priority", () => edit(T(emp, "au"), { ...byAuto, priority: "urgent" }));
+await deny("automation with another person", () => edit(T(emp, "au"), { ...byAuto, employeeIds: ["emp", "admin"] }));
+await deny("automation that changes the title", () => edit(T(emp, "au"), { ...byAuto, title: "x" }));
+await deny("automation that is switched off", () => edit(T(emp, "au"), { ...byAuto, autoId: "a2" }));
+await allow("automation does what it says", () => edit(T(emp, "au"), byAuto));
+await allow("automation makes its subtask", () => setDoc(T(emp, "au1"), task("emp", ["emp2"], { title: "Check it", parentId: "au", autoId: "a1" })));
+await deny("made-up automation subtask", () => setDoc(T(emp, "au2"), task("emp", ["emp2"], { title: "Other", parentId: "au", autoId: "a1" })));
+
+await allow("form", () => setDoc(sub(boss, "forms", "f1"), item({ active: true, projectId: "p1", assigneeIds: ["admin"], questions: [] })));
+await allow("worker fills in a form", () => setDoc(T(emp, "fo"), task("emp", ["admin"], { formId: "f1" })));
+await deny("form answer to someone else", () => setDoc(T(emp, "fo2"), task("emp", ["emp2"], { formId: "f1" })));
+
+const view = (by, extra = {}) => ({ name: "V", kind: "list", scope: "p1", shared: false, by, config: "{}", createdAt: 1, updatedAt: serverTimestamp(), ...extra });
+const list = (db, kind, ...filters) => getDocs(query(collection(db, "operionWorkspaces", ws, kind), ...filters));
+await allow("worker saves own view", () => setDoc(sub(emp, "views", "v1"), view("emp")));
+await deny("view in someone else's name", () => setDoc(sub(emp, "views", "v2"), view("boss")));
+await deny("boss reads a private view", () => getDoc(sub(boss, "views", "v1")));
+await allow("own views", () => list(emp, "views", where("by", "==", "emp")));
+await allow("shared views", () => list(emp, "views", where("shared", "==", true)));
+await deny("all views", () => list(emp, "views"));
+await allow("shared view", () => setDoc(sub(boss, "views", "v3"), view("boss", { shared: true })));
+await deny("worker changes a shared view of the boss", () => edit(sub(emp, "views", "v3"), { name: "x" }));
+
+const note = (by, extra = {}) => ({ text: "Call", at: 5, taskId: "", by, createdAt: 1, updatedAt: serverTimestamp(), ...extra });
+await allow("own reminder", () => setDoc(sub(emp, "reminders", "r1"), note("emp")));
+await deny("reminder for someone else", () => setDoc(sub(emp, "reminders", "r2"), note("boss")));
+await deny("boss reads a worker's reminder", () => getDoc(sub(boss, "reminders", "r1")));
+await allow("own reminders", () => list(emp, "reminders", where("by", "==", "emp")));
+await allow("own prefs", () => setDoc(sub(emp, "prefs", "emp"), { favorites: ["p1"], notepad: "hi" }, { merge: true }));
+await deny("someone else's notepad", () => getDoc(sub(boss, "prefs", "emp")));
+await allow("missing own prefs are readable", () => getDoc(sub(admin, "prefs", "admin")));
+await allow("own timer", () => setDoc(sub(emp, "timers", "emp"), { taskId: "ap", taskTitle: "T", projectId: "p1", startedAt: 1 }));
+await deny("someone else's timer", () => setDoc(sub(emp, "timers", "emp2"), { taskId: "ap", taskTitle: "T", projectId: "p1", startedAt: 1 }));
+await allow("stop timer: time saved, timer gone", () => save(emp, (b) => b.set(sub(emp, "time", "tt"), time("emp", { billable: true })), (b) => b.delete(sub(emp, "timers", "emp"))));
+await allow("correct own time", () => updateDoc(sub(emp, "time", "tt"), { minutes: 45, billable: false }));
+await deny("move own time to another task", () => updateDoc(sub(emp, "time", "tt"), { taskId: "t1" }));
+await deny("boss changes a worker's time", () => updateDoc(sub(boss, "time", "tt"), { minutes: 5 }));
+
+const channel = (by, extra = {}) => ({ name: "General", open: true, memberIds: [by], by, lastAt: 1, lastBy: by, createdAt: 1, updatedAt: serverTimestamp(), ...extra });
+const message = (by, extra = {}) => ({ text: "Hi", by, createdAt: serverTimestamp(), ...extra });
+await allow("open channel", () => setDoc(sub(emp, "channels", "c1"), channel("emp")));
+await allow("closed channel", () => setDoc(sub(boss, "channels", "c2"), channel("boss", { open: false, memberIds: ["boss", "admin"] })));
+await allow("open channels", () => list(emp2, "channels", where("open", "==", true)));
+await allow("own channels", () => list(emp2, "channels", where("memberIds", "array-contains", "emp2")));
+await deny("all channels", () => list(emp2, "channels"));
+await allow("message with the channel's new time", () => save(emp2, (b) => b.set(sub(emp2, "channels", "c1", "messages", "m1"), message("emp2")), (b) => b.update(sub(emp2, "channels", "c1"), { lastAt: 2, lastBy: "emp2" })));
+await allow("messages", () => getDocs(query(collection(emp, "operionWorkspaces", ws, "channels", "c1", "messages"), orderBy("createdAt", "desc"), limit(50))));
+await deny("message in a closed channel", () => setDoc(sub(emp, "channels", "c2", "messages", "m2"), message("emp")));
+await deny("read a closed channel", () => getDocs(collection(emp, "operionWorkspaces", ws, "channels", "c2", "messages")));
+await deny("message in someone else's name", () => setDoc(sub(emp, "channels", "c1", "messages", "m3"), message("boss")));
+await deny("stranger writes in an open channel", () => setDoc(sub(rival, "channels", "c1", "messages", "m4"), message("rival")));
+await deny("let oneself into a closed channel", () => updateDoc(sub(emp, "channels", "c2"), { memberIds: ["emp"] }));
+await allow("react to a message", () => updateDoc(sub(emp, "channels", "c1", "messages", "m1"), { reactions: { "👍": ["emp"] } }));
+await deny("change someone else's message", () => updateDoc(sub(emp, "channels", "c1", "messages", "m1"), { text: "x", edited: true }));
+
+await allow("whiteboard", () => setDoc(sub(emp, "whiteboards", "b1"), { name: "B", by: "emp", items: {}, createdAt: 1, updatedAt: serverTimestamp() }));
+await allow("colleague draws", () => updateDoc(sub(emp2, "whiteboards", "b1"), { "items.x": { kind: "note" }, updatedAt: serverTimestamp() }));
+await deny("colleague deletes the board", () => deleteDoc(sub(emp2, "whiteboards", "b1")));
+await deny("stranger opens the board", () => getDoc(sub(rival, "whiteboards", "b1")));
+
+await allow("comment for someone to act on", () => setDoc(sub(emp, "tasks", "ap", "feed", "x1"), line("emp", { assignedTo: "boss", resolved: false, replyTo: "c2" })));
+await allow("resolve it", () => updateDoc(sub(boss, "tasks", "ap", "feed", "x1"), { resolved: true }));
+await allow("react to a comment", () => updateDoc(sub(boss, "tasks", "ap", "feed", "x1"), { reactions: { "👍": ["boss"] } }));
+await deny("react and rewrite", () => updateDoc(sub(boss, "tasks", "ap", "feed", "x1"), { reactions: {}, text: "x" }));
+await allow("project with stages in a space", () => updateDoc(J(admin, "p1"), { spaceId: "k", folderId: "f", stages: [{ id: "s", name: "Doing", tone: 1, group: "ongoing" }], sprint: { start: "2026-12-01", end: "2026-12-14" } }));
 
 // Phone, and saves as big as the app makes them
 await allow("own phone", () => updateDoc(P(emp, "emp"), { phone: "+91 98765" }));

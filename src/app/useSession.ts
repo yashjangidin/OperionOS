@@ -1,8 +1,8 @@
 import type { User } from "firebase/auth";
 import { useEffect, useState } from "react";
 import { hasFirebaseConfig, watchAuth } from "../services/firebaseAuth";
-import { watchClients, watchMembers, watchNotices, watchProfile, watchProjects, watchTasks, watchWorkspace } from "../services/workspace";
-import type { Client, Member, Notice, Project, Task, Workspace } from "./types";
+import { watchChannels, watchClients, watchItems, watchMembers, watchNotices, watchOwn, watchPrefs, watchProfile, watchProjects, watchShared, watchTasks, watchTimer, watchWorkspace } from "../services/workspace";
+import type { Automation, Channel, Client, Field, Member, Notice, Prefs, Project, Reminder, SavedView, Space, Task, Timer, Workspace } from "./types";
 import { errorText } from "./utils";
 
 const PAGE = 200; // completed tasks loaded at the start; each "load older" gives four times as many
@@ -14,6 +14,14 @@ export type SessionData = {
   tasks: Task[];
   clients: Client[]; // empty for employees
   notices: Notice[];
+  spaces: Space[];
+  fields: Field[];
+  automations: Automation[];
+  views: SavedView[];
+  reminders: Reminder[];
+  channels: Channel[];
+  prefs: Prefs;
+  timer: Timer | null;
   loadOlder: (() => void) | null; // null when every completed task is already here
 };
 type Work = Partial<Omit<SessionData, "user" | "loadOlder">>;
@@ -46,11 +54,20 @@ export function useSession() {
   useEffect(() => {
     setWork({});
     if (!active || !id || !role || !workspaceId) return undefined;
+    const who = { ws: workspaceId, id };
     const stops = [
+      watchItems<Space>(workspaceId, "spaces", (spaces) => put({ spaces }), fail),
+      watchItems<Field>(workspaceId, "fields", (fields) => put({ fields }), fail),
+      watchItems<Automation>(workspaceId, "automations", (automations) => put({ automations }), fail),
+      watchShared<SavedView>(who, "views", (views) => put({ views }), fail),
+      watchOwn<Reminder>(who, "reminders", (reminders) => put({ reminders }), fail),
+      watchChannels(who, (channels) => put({ channels }), fail),
+      watchPrefs(who, (prefs) => put({ prefs }), fail),
+      watchTimer(who, (timer) => put({ timer }), fail),
       watchWorkspace(workspaceId, (workspace) => workspace && put({ workspace }), fail),
       watchMembers(workspaceId, (people) => put({ people }), fail),
       watchProjects(workspaceId, (projects) => put({ projects }), fail),
-      watchNotices({ ws: workspaceId, id }, (notices) => put({ notices }), fail),
+      watchNotices(who, (notices) => put({ notices }), fail),
       role === "employee" ? () => undefined : watchClients(workspaceId, (clients) => put({ clients }), fail),
     ];
     return () => {
@@ -60,7 +77,7 @@ export function useSession() {
   }, [active, id, role, workspaceId]);
   useEffect(() => {
     if (!active || !id || !role || !workspaceId) return undefined;
-    return watchTasks(workspaceId, { id, role }, completed, (tasks) => put({ tasks }), fail);
+    return watchTasks(workspaceId, { id, role }, completed, (tasks) => put({ tasks: tasks.filter((task) => task.status !== "trashed") }), fail);
   }, [active, id, role, workspaceId, completed]);
 
   const { workspace, people, projects, tasks, notices } = work;
@@ -75,6 +92,15 @@ export function useSession() {
           tasks,
           notices,
           clients,
+          // These arrive a moment later; the first screen does not wait for them.
+          spaces: work.spaces ?? [],
+          fields: work.fields ?? [],
+          automations: work.automations ?? [],
+          views: work.views ?? [],
+          reminders: work.reminders ?? [],
+          channels: work.channels ?? [],
+          prefs: work.prefs ?? {},
+          timer: work.timer ?? null,
           loadOlder: tasks.filter((task) => task.status === "completed").length >= completed ? () => setCompleted((count) => count * 4) : null,
         }
       : null;

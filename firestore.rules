@@ -2,7 +2,9 @@ rules_version = '2';
 
 // profiles: operionUserProfiles/{email}
 // work:     operionWorkspaces/{ws} and everything under it:
-//           tasks (+ feed, files), projects (+ files), clients, templates, articles, time, notifications, audit
+//           tasks (+ feed, files), projects (+ files), clients, templates, articles, time, notifications, audit,
+//           spaces, fields, automations, goals, dashboards, forms, whiteboards, views, channels (+ messages),
+//           and per person: reminders, prefs, timers
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
@@ -84,7 +86,9 @@ service cloud.firestore {
             p.sections is list && p.sections.size() <= 50 && p.createdAt is number &&
             textOrEmpty(p.get('clientId', ''), 100) && textOrEmpty(p.get('clientName', ''), 120) &&
             dateOrEmpty(p.get('dueDate', '')) && p.get('archived', false) is bool &&
-            p.keys().hasOnly(['name', 'description', 'color', 'sections', 'createdAt', 'updatedAt', 'clientId', 'clientName', 'dueDate', 'archived']);
+            textOrEmpty(p.get('spaceId', ''), 100) && textOrEmpty(p.get('folderId', ''), 100) && p.get('stages', []) is list && p.get('stages', []).size() <= 30 &&
+            p.keys().hasOnly(['name', 'description', 'color', 'sections', 'createdAt', 'updatedAt', 'clientId', 'clientName', 'dueDate', 'archived',
+              'spaceId', 'folderId', 'stages', 'sprint']);
         }
         allow read: if isMember(ws);
         allow create, update: if isManager(ws) && validProject(request.resource.data);
@@ -100,23 +104,27 @@ service cloud.firestore {
       match /tasks/{task} {
         function validTask(t) {
           return text(t.title, 200) && textOrEmpty(t.description, 10000) &&
-            t.status in ['assigned', 'ongoing', 'review', 'completed'] && t.priority in ['low', 'medium', 'high'] &&
-            t.employeeIds is list && t.employeeIds.size() > 0 && t.employeeIds.size() <= 50 &&
+            t.status in ['assigned', 'ongoing', 'review', 'completed', 'trashed'] && t.priority in ['low', 'medium', 'high', 'urgent'] &&
+            t.employeeIds is list && t.employeeIds.size() <= 50 &&
             t.isPrivate is bool && t.createdBy is string && t.projectId is string && t.sectionId is string &&
             dateOrEmpty(t.assignedDate) && dateOrEmpty(t.dueDate) && t.createdAt is number && now(t.updatedAt) &&
             t.get('completedAt', 0) is number && t.get('needsApproval', false) is bool && t.get('repeatOf', '') is string &&
-            t.get('repeat', '') in ['', 'daily', 'weekly', 'monthly'] &&
+            t.get('repeat', '') in ['', 'daily', 'weekdays', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'] &&
             t.get('subtasks', []) is list && t.get('subtasks', []).size() <= 50 &&
             t.get('tags', []) is list && t.get('tags', []).size() <= 10 &&
+            t.get('blockedBy', []).size() <= 50 && t.get('linkIds', []).size() <= 50 && t.get('watcherIds', []).size() <= 50 &&
+            t.get('custom', {}) is map && t.get('custom', {}).size() <= 100 && t.get('statusMs', {}).size() <= 60 &&
+            t.get('estimate', 0) is number && t.get('points', 0) is number && t.get('parentId', '') is string &&
             t.keys().hasOnly(['title', 'description', 'status', 'priority', 'employeeIds', 'isPrivate', 'createdBy', 'projectId',
               'sectionId', 'assignedDate', 'dueDate', 'createdAt', 'updatedAt', 'completedAt', 'needsApproval', 'repeatOf',
-              'repeat', 'subtasks', 'tags']);
+              'repeat', 'subtasks', 'tags', 'stageId', 'parentId', 'type', 'blockedBy', 'linkIds', 'custom', 'estimate', 'points',
+              'watcherIds', 'order', 'statusAt', 'statusMs', 'trashedFrom', 'autoId', 'formId']);
         }
         function ownPrivate(t) {
           return t.isPrivate == true && t.createdBy == uid();
         }
         function canSee(t) {
-          return t.createdBy == uid() || uid() in t.employeeIds || (isManager(ws) && t.isPrivate == false);
+          return t.createdBy == uid() || uid() in t.employeeIds || uid() in t.get('watcherIds', []) || (isManager(ws) && t.isPrivate == false);
         }
         function changedAny(fields) {
           return request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
@@ -127,12 +135,55 @@ service cloud.firestore {
           let old = get(path).data;
           return (uid() in old.employeeIds || isManager(ws)) && old.isPrivate == false && old.repeat != '' && t.status == 'assigned' &&
             getAfter(path).data.repeat == '' && getAfter(path).data.status == 'completed' &&
-            t.diff(old).affectedKeys().hasOnly(['repeatOf', 'status', 'subtasks', 'completedAt', 'assignedDate', 'dueDate', 'createdAt', 'updatedAt']);
+            t.diff(old).affectedKeys().hasOnly(['repeatOf', 'status', 'stageId', 'statusAt', 'statusMs', 'subtasks', 'completedAt', 'assignedDate', 'dueDate', 'createdAt', 'updatedAt']);
         }
-        // People doing the work change its status and checklist. Work that needs approval is completed by a manager.
+        // A subtask someone makes for themselves under their own work.
+        function ownSubtask(t) {
+          let parent = get(/databases/$(database)/documents/operionWorkspaces/$(ws)/tasks/$(t.parentId)).data;
+          return t.employeeIds == [uid()] && uid() in parent.employeeIds && parent.isPrivate == false && t.projectId == parent.projectId;
+        }
+        // A task from a form goes exactly where the form says.
+        function fromForm(t) {
+          let form = get(/databases/$(database)/documents/operionWorkspaces/$(ws)/forms/$(t.formId)).data;
+          return form.active == true && t.projectId == form.projectId && t.employeeIds == form.assigneeIds;
+        }
+        // A subtask an automation makes for a worker's change.
+        function fromAutomation(t) {
+          let auto = get(/databases/$(database)/documents/operionWorkspaces/$(ws)/automations/$(t.autoId)).data;
+          return auto.active == true && t.title == auto.newTask.title && t.employeeIds == auto.newTask.employeeIds &&
+            uid() in get(/databases/$(database)/documents/operionWorkspaces/$(ws)/tasks/$(t.parentId)).data.employeeIds;
+        }
+        function workerCreate(t) {
+          return t.isPrivate == false && t.status == 'assigned' && t.get('needsApproval', false) == false && (
+            t.get('formId', '') != '' ? fromForm(t) :
+            t.get('autoId', '') != '' ? fromAutomation(t) :
+            (t.get('parentId', '') != '' && ownSubtask(t)));
+        }
+        // What an automation does to a worker's task after the worker's change: exactly what it says, nothing else.
+        function automated(t) {
+          let auto = get(/databases/$(database)/documents/operionWorkspaces/$(ws)/automations/$(t.autoId)).data;
+          let old = resource.data;
+          return uid() in old.employeeIds && auto.active == true && (auto.projectId == '' || auto.projectId == old.projectId) &&
+            (auto.when in ['checklist', 'comment'] ||
+              (auto.when == 'status' && (auto.toStatus == '' || auto.toStatus == old.status || auto.toStatus == old.get('stageId', '')))) &&
+            changedOnly(['autoId', 'status', 'stageId', 'completedAt', 'statusAt', 'statusMs', 'priority', 'sectionId', 'employeeIds', 'tags', 'dueDate', 'updatedAt']) &&
+            (!changedAny(['status', 'stageId']) || (t.status == auto.set.get('status', '') && (t.status != 'completed' || old.get('needsApproval', false) == false))) &&
+            (!changedAny(['priority']) || t.priority == auto.set.get('priority', '')) &&
+            (!changedAny(['sectionId']) || t.sectionId == auto.set.get('sectionId', '')) &&
+            (!changedAny(['dueDate']) || auto.dueInDays is number) &&
+            (!changedAny(['tags']) || t.tags.toSet() == old.get('tags', []).toSet().union(auto.addTags.toSet())) &&
+            (!changedAny(['employeeIds']) || t.employeeIds.toSet() == (auto.replacePeople ? [].toSet() : old.employeeIds.toSet()).union(auto.addPeople.toSet()));
+        }
+        // Someone's own subtask is theirs to change, but not to hand over or move.
+        function ownWork() {
+          return resource.data.createdBy == uid() && resource.data.employeeIds == [uid()] && resource.data.get('needsApproval', false) == false &&
+            !changedAny(['employeeIds', 'needsApproval', 'projectId', 'parentId', 'formId', 'autoId']);
+        }
+        // People doing the work change its status, checklist and custom fields. Work that needs approval is completed by a manager.
         function workerChange() {
           return uid() in resource.data.employeeIds &&
-            changedOnly(['status', 'subtasks', 'completedAt', 'repeat', 'updatedAt']) &&
+            request.resource.data.status != 'trashed' && resource.data.status != 'trashed' &&
+            changedOnly(['status', 'stageId', 'statusAt', 'statusMs', 'custom', 'subtasks', 'completedAt', 'repeat', 'updatedAt']) &&
             (!changedAny(['completedAt', 'repeat']) || changedAny(['status'])) &&
             (request.resource.data.get('repeat', '') == '' || !changedAny(['repeat'])) &&
             (resource.data.get('needsApproval', false) == false ||
@@ -144,14 +195,17 @@ service cloud.firestore {
             (request.resource.data.isPrivate == true && request.resource.data.employeeIds == [uid()]) ||
             (request.resource.data.isPrivate == false && isManager(ws))
           )) ||
-          (request.resource.data.get('repeatOf', '') != '' && nextRound(request.resource.data))
+          (request.resource.data.get('repeatOf', '') != '' ? nextRound(request.resource.data) :
+            (request.resource.data.createdBy == uid() && workerCreate(request.resource.data)))
         );
         allow update: if isMember(ws) && validTask(request.resource.data) && !changedAny(['createdBy', 'isPrivate', 'createdAt', 'repeatOf']) && (
           (ownPrivate(resource.data) && request.resource.data.employeeIds == [uid()]) ||
           (resource.data.isPrivate == false && (
             isOwner(ws) ||
             (isManager(ws) && !(workspace(ws).employerId in resource.data.employeeIds)) ||
-            workerChange()
+            workerChange() ||
+            ownWork() ||
+            (request.resource.data.get('autoId', '') != '' && automated(request.resource.data))
           ))
         );
         allow delete: if isMember(ws) && (ownPrivate(resource.data) || (resource.data.isPrivate == false && isOwner(ws)));
@@ -167,9 +221,11 @@ service cloud.firestore {
           allow read: if isMember(ws) && canSee(before());
           allow create: if isMember(ws) && canSee(after()) && request.resource.data.by == uid() && now(request.resource.data.createdAt) &&
             request.resource.data.kind in ['comment', 'event'] && text(request.resource.data.text, 5000) &&
-            request.resource.data.keys().hasOnly(['kind', 'text', 'by', 'createdAt']);
-          allow update: if isMember(ws) && resource.data.by == uid() && resource.data.kind == 'comment' && canSee(before()) &&
-            text(request.resource.data.text, 5000) && request.resource.data.edited == true && changedOnly(['text', 'edited']);
+            request.resource.data.keys().hasOnly(['kind', 'text', 'by', 'createdAt', 'replyTo', 'assignedTo', 'resolved']);
+          allow update: if isMember(ws) && resource.data.kind == 'comment' && canSee(before()) && (
+            (resource.data.by == uid() && text(request.resource.data.text, 5000) && request.resource.data.edited == true && changedOnly(['text', 'edited'])) ||
+            (changedOnly(['reactions']) && request.resource.data.reactions is map && request.resource.data.reactions.size() <= 20) ||
+            (changedOnly(['resolved']) && request.resource.data.resolved is bool));
           allow delete: if isOwner(ws) || (isMember(ws) && ((resource.data.by == uid() && resource.data.kind == 'comment') || ownPrivate(before())));
         }
         match /files/{file} {
@@ -204,7 +260,7 @@ service cloud.firestore {
         allow read: if isMember(ws);
         allow create, update: if isManager(ws) && text(request.resource.data.title, 200) && textOrEmpty(request.resource.data.category, 60) &&
           textOrEmpty(request.resource.data.body, 100000) && request.resource.data.updatedBy == uid() && now(request.resource.data.updatedAt) &&
-          request.resource.data.keys().hasOnly(['title', 'category', 'body', 'updatedBy', 'updatedAt']);
+          request.resource.data.keys().hasOnly(['title', 'category', 'body', 'updatedBy', 'updatedAt', 'parentId', 'projectId']);
         allow delete: if isManager(ws);
       }
 
@@ -214,8 +270,13 @@ service cloud.firestore {
           request.resource.data.minutes is int && request.resource.data.minutes > 0 && request.resource.data.minutes <= 1440 &&
           request.resource.data.date.size() == 10 && dateOrEmpty(request.resource.data.date) && textOrEmpty(request.resource.data.note, 500) &&
           text(request.resource.data.taskTitle, 200) && request.resource.data.projectId is string &&
-          uid() in get(/databases/$(database)/documents/operionWorkspaces/$(ws)/tasks/$(request.resource.data.taskId)).data.employeeIds &&
-          request.resource.data.keys().hasOnly(['taskId', 'taskTitle', 'projectId', 'by', 'minutes', 'date', 'note', 'createdAt']);
+          (uid() in get(/databases/$(database)/documents/operionWorkspaces/$(ws)/tasks/$(request.resource.data.taskId)).data.employeeIds || isManager(ws)) &&
+          request.resource.data.get('billable', false) is bool &&
+          request.resource.data.keys().hasOnly(['taskId', 'taskTitle', 'projectId', 'by', 'minutes', 'date', 'note', 'billable', 'createdAt']);
+        allow update: if isMember(ws) && resource.data.by == uid() && changedOnly(['minutes', 'date', 'note', 'billable']) &&
+          request.resource.data.minutes is int && request.resource.data.minutes > 0 && request.resource.data.minutes <= 1440 &&
+          request.resource.data.date.size() == 10 && dateOrEmpty(request.resource.data.date) && textOrEmpty(request.resource.data.note, 500) &&
+          request.resource.data.get('billable', false) is bool;
         allow delete: if isMember(ws) && (resource.data.by == uid() || isOwner(ws));
       }
 
@@ -225,6 +286,85 @@ service cloud.firestore {
           text(request.resource.data.text, 400) && request.resource.data.taskId is string && request.resource.data.read == false &&
           now(request.resource.data.createdAt) && request.resource.data.keys().hasOnly(['to', 'from', 'text', 'taskId', 'read', 'createdAt']);
         allow update: if isMember(ws) && resource.data.to == uid() && changedOnly(['read']) && request.resource.data.read == true;
+      }
+
+      // Set up by managers, used by everyone.
+      match /{kind}/{item} {
+        function setUp() {
+          return kind in ['spaces', 'fields', 'automations', 'goals', 'dashboards', 'forms'];
+        }
+        allow read: if isMember(ws) && setUp();
+        allow create, update: if isManager(ws) && setUp() && text(request.resource.data.name, 120) && request.resource.data.createdAt is number &&
+          now(request.resource.data.updatedAt) && request.resource.data.keys().size() <= 25;
+        allow delete: if isManager(ws) && setUp();
+      }
+      // The people responsible for a goal keep its numbers up to date.
+      match /goals/{goal} {
+        allow update: if isMember(ws) && uid() in resource.data.ownerIds && changedOnly(['targets', 'updatedAt']) &&
+          request.resource.data.targets is list && request.resource.data.targets.size() <= 30 && now(request.resource.data.updatedAt);
+      }
+      match /whiteboards/{board} {
+        allow read: if isMember(ws);
+        allow create: if isMember(ws) && request.resource.data.by == uid() && text(request.resource.data.name, 120) && request.resource.data.items is map;
+        allow update: if isMember(ws) && changedOnly(['name', 'items', 'updatedAt']) && text(request.resource.data.name, 120) && request.resource.data.items is map;
+        allow delete: if isMember(ws) && (resource.data.by == uid() || isManager(ws));
+      }
+      // Saved views: one's own, or shared with the team.
+      match /views/{view} {
+        function validView(v) {
+          return text(v.name, 80) && text(v.kind, 30) && text(v.scope, 200) && v.shared is bool && text(v.config, 5000) &&
+            v.keys().hasOnly(['name', 'kind', 'scope', 'shared', 'by', 'config', 'createdAt', 'updatedAt']);
+        }
+        allow read: if isMember(ws) && (resource.data.shared == true || resource.data.by == uid());
+        allow create: if isMember(ws) && request.resource.data.by == uid() && validView(request.resource.data);
+        allow update: if isMember(ws) && !('by' in request.resource.data.diff(resource.data).affectedKeys()) && validView(request.resource.data) &&
+          (resource.data.by == uid() || (resource.data.shared == true && isManager(ws)));
+        allow delete: if isMember(ws) && (resource.data.by == uid() || (resource.data.shared == true && isManager(ws)));
+      }
+      match /reminders/{reminder} {
+        allow read, delete: if isMember(ws) && resource.data.by == uid();
+        allow create: if isMember(ws) && validReminder();
+        allow update: if isMember(ws) && resource.data.by == uid() && validReminder();
+        function validReminder() {
+          return request.resource.data.by == uid() && text(request.resource.data.text, 300) && request.resource.data.at is number &&
+            request.resource.data.keys().hasOnly(['text', 'at', 'taskId', 'by', 'createdAt', 'updatedAt']);
+        }
+      }
+      match /prefs/{person} {
+        allow read: if isMember(ws) && person == uid();
+        allow create, update: if isMember(ws) && person == uid() && textOrEmpty(request.resource.data.get('notepad', ''), 50000) &&
+          request.resource.data.keys().hasOnly(['favorites', 'notepad', 'readAt', 'closed']);
+      }
+      match /timers/{person} {
+        allow read, delete: if isMember(ws) && person == uid();
+        allow create, update: if isMember(ws) && person == uid() && request.resource.data.startedAt is number &&
+          request.resource.data.keys().hasOnly(['taskId', 'taskTitle', 'projectId', 'startedAt']);
+      }
+      // Chat. Open channels are for the whole team, the others only for the people in them.
+      match /channels/{channel} {
+        function inChannel(c) {
+          return c.open == true || uid() in c.memberIds;
+        }
+        allow read: if isMember(ws) && inChannel(resource.data);
+        allow create: if isMember(ws) && request.resource.data.by == uid() && text(request.resource.data.name, 80) && request.resource.data.open is bool &&
+          request.resource.data.memberIds is list && request.resource.data.memberIds.size() <= 100 && uid() in request.resource.data.memberIds;
+        allow update: if isMember(ws) && inChannel(resource.data) && (
+          (changedOnly(['lastAt', 'lastBy']) && request.resource.data.lastAt is number && request.resource.data.lastBy == uid()) ||
+          (changedOnly(['name', 'memberIds', 'updatedAt']) && text(request.resource.data.name, 80) && request.resource.data.memberIds is list));
+        allow delete: if isMember(ws) && inChannel(resource.data) && (resource.data.by == uid() || isOwner(ws));
+
+        match /messages/{message} {
+          function parent() {
+            return get(/databases/$(database)/documents/operionWorkspaces/$(ws)/channels/$(channel)).data;
+          }
+          allow read: if isMember(ws) && inChannel(parent());
+          allow create: if isMember(ws) && inChannel(parent()) && request.resource.data.by == uid() && text(request.resource.data.text, 5000) &&
+            now(request.resource.data.createdAt) && request.resource.data.keys().hasOnly(['text', 'by', 'createdAt', 'replyTo']);
+          allow update: if isMember(ws) && inChannel(parent()) && (
+            (resource.data.by == uid() && changedOnly(['text', 'edited']) && text(request.resource.data.text, 5000) && request.resource.data.edited == true) ||
+            (changedOnly(['reactions']) && request.resource.data.reactions is map && request.resource.data.reactions.size() <= 20));
+          allow delete: if isMember(ws) && inChannel(parent()) && (resource.data.by == uid() || parent().by == uid() || isOwner(ws));
+        }
       }
 
       // Who did what. Nobody can change or delete a line, not even the owner.

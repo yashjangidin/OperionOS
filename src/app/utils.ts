@@ -43,14 +43,23 @@ export function weekDays(anchor: string, count = 7) {
     return { iso, label: show(iso, { weekday: "short" }).toUpperCase(), shortDate: formatDate(iso) };
   });
 }
-// Same day next month; 31 Jan becomes 28 Feb.
-export function addMonth(value: string) {
+// Same day some months on; 31 Jan becomes 28 Feb.
+export function addMonth(value: string, months = 1) {
   const date = parseDay(value);
   const day = date.getDate();
   date.setDate(1);
-  date.setMonth(date.getMonth() + 1);
+  date.setMonth(date.getMonth() + months);
   date.setDate(Math.min(day, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()));
   return isoDay(date);
+}
+const MONTHS: Partial<Record<Repeat, number>> = { monthly: 1, quarterly: 3, yearly: 12 };
+export function nextDay(value: string, repeat: Repeat) {
+  if (MONTHS[repeat]) return addMonth(value, MONTHS[repeat]);
+  if (repeat === "weekdays") {
+    const weekday = parseDay(value).getDay();
+    return addDays(value, weekday === 5 ? 3 : weekday === 6 ? 2 : 1);
+  }
+  return addDays(value, repeat === "biweekly" ? 14 : repeat === "weekly" ? 7 : 1);
 }
 export function timeAgo(at: number, now = Date.now()) {
   const minutes = Math.floor((now - at) / 60_000);
@@ -83,27 +92,23 @@ export function deadlineTone(task: Pick<Task, "dueDate" | "status">) {
   return task.dueDate && task.dueDate <= addDays(today(), 1) ? "soon" : "track";
 }
 
-// What one click on the status circle does.
-export function nextStatus(task: Pick<Task, "status" | "needsApproval">, canApprove: boolean): TaskStatus {
-  if (task.status === "assigned") return "ongoing";
-  if (task.status === "ongoing") return task.needsApproval ? "review" : "completed";
-  if (task.status === "review") return canApprove || !task.needsApproval ? "completed" : "ongoing";
-  return "assigned";
-}
 export function statusLabel(status: TaskStatus) {
-  return COLUMNS.find((column) => column.status === status)?.title ?? status;
+  return status === "trashed" ? "Trash" : (COLUMNS.find((column) => column.status === status)?.title ?? status);
 }
 export function priorityLabel(priority: TaskPriority) {
   return `${priority[0].toUpperCase()}${priority.slice(1)} priority`;
 }
 
+// A subtask an employee made for themselves: theirs to edit, but not to hand over.
+export const isOwnTask = (user: Member, task: Task) => task.createdBy === user.id && task.employeeIds.length === 1 && task.employeeIds[0] === user.id;
 // Same limits as firestore.rules; keep the two in step.
 export function canEditTask(user: Member, task: Task, employerId: string) {
   if (task.isPrivate) return task.createdBy === user.id;
   if (user.role === "employer") return true;
-  return user.role === "admin" && !task.employeeIds.includes(employerId);
+  if (user.role === "admin") return !task.employeeIds.includes(employerId);
+  return isOwnTask(user, task);
 }
-// The person doing the work: status and checklist only. Approved work can only be reopened by a manager.
+// The person doing the work: status, checklist and custom fields only. Approved work can only be reopened by a manager.
 export function canChangeStatus(user: Member, task: Task, employerId: string) {
   if (canEditTask(user, task, employerId)) return true;
   return !task.isPrivate && task.employeeIds.includes(user.id) && !(task.needsApproval && task.status === "completed");
@@ -112,8 +117,9 @@ export function canSetStatus(user: Member, task: Task, employerId: string, statu
   if (canEditTask(user, task, employerId)) return true;
   return canChangeStatus(user, task, employerId) && !(status === "completed" && task.needsApproval);
 }
-export function canDeleteTask(user: Member, task: Task) {
-  return task.isPrivate ? task.createdBy === user.id : user.role === "employer";
+// Into the trash, from where it can come back. Only the owner deletes shared work for good.
+export function canDeleteTask(user: Member, task: Task, employerId: string) {
+  return canEditTask(user, task, employerId);
 }
 
 export function greeting() {
@@ -135,42 +141,12 @@ export function hours(minutes: number) {
   return [h && `${h} h`, (m || !h) && `${m} min`].filter(Boolean).join(" ");
 }
 
-export type TaskFilter = { text: string; person: string; priority: string; due: string; tag: string };
-export type TaskSort = "due" | "priority" | "name" | "newest";
-export const NO_FILTER: TaskFilter = { text: "", person: "", priority: "", due: "", tag: "" };
-const RANK: Record<TaskPriority, number> = { high: 0, medium: 1, low: 2 };
-
-export function filterTasks(tasks: Task[], filter: TaskFilter) {
-  const text = filter.text.trim().toLowerCase();
-  const weekEnd = addDays(today(), 7);
-  return tasks.filter(
-    (task) =>
-      (!text || `${task.title} ${task.description} ${(task.tags ?? []).join(" ")}`.toLowerCase().includes(text)) &&
-      (!filter.person || task.employeeIds.includes(filter.person)) &&
-      (!filter.priority || task.priority === filter.priority) &&
-      (!filter.tag || (task.tags ?? []).includes(filter.tag)) &&
-      (filter.due === "" ||
-        (filter.due === "overdue" && isOverdue(task)) ||
-        (filter.due === "week" && Boolean(task.dueDate) && task.dueDate >= today() && task.dueDate <= weekEnd) ||
-        (filter.due === "none" && !task.dueDate)),
-  );
-}
-export function sortTasks(tasks: Task[], sort: TaskSort) {
-  const byDue = sortByDueDate(tasks);
-  if (sort === "priority") return byDue.sort((a, b) => RANK[a.priority] - RANK[b.priority]);
-  if (sort === "name") return byDue.sort((a, b) => a.title.localeCompare(b.title));
-  if (sort === "newest") return byDue.sort((a, b) => b.createdAt - a.createdAt);
-  return byDue;
-}
-
 // The next round of a repeating task, made when this one is completed. Rounds already missed are skipped.
 // shortcut: a monthly task on the 31st stays on the 28th after February; store the wanted day if someone minds.
 export function nextRound(task: Task): Task | null {
   if (!task.repeat || (!task.dueDate && !task.assignedDate)) return null;
-  const move = (day: string) => {
-    if (!day) return "";
-    return task.repeat === "monthly" ? addMonth(day) : addDays(day, task.repeat === "weekly" ? 7 : 1);
-  };
+  const repeat = task.repeat;
+  const move = (day: string) => day && nextDay(day, repeat);
   let { assignedDate, dueDate } = task;
   do {
     assignedDate = move(assignedDate);
@@ -180,6 +156,9 @@ export function nextRound(task: Task): Task | null {
     ...task,
     id: newId(),
     status: "assigned",
+    stageId: "",
+    statusAt: Date.now(),
+    statusMs: {},
     completedAt: 0,
     assignedDate,
     dueDate,
@@ -190,8 +169,12 @@ export function nextRound(task: Task): Task | null {
 export const REPEATS: { value: Repeat; label: string }[] = [
   { value: "", label: "Does not repeat" },
   { value: "daily", label: "Every day" },
+  { value: "weekdays", label: "Every weekday" },
   { value: "weekly", label: "Every week" },
+  { value: "biweekly", label: "Every 2 weeks" },
   { value: "monthly", label: "Every month" },
+  { value: "quarterly", label: "Every 3 months" },
+  { value: "yearly", label: "Every year" },
 ];
 
 export function tasksFromTemplate(template: Pick<Template, "tasks">, base: { projectId: string; start: string; employeeId: string; createdBy: string }): Task[] {
@@ -247,6 +230,9 @@ export function describeChange(task: Task, patch: Partial<Task>, nameOf: (id: st
   }
   if (patch.dueDate !== undefined && patch.dueDate !== task.dueDate) parts.push(patch.dueDate ? `set the due date to ${formatDate(patch.dueDate)}` : "cleared the due date");
   if (patch.assignedDate !== undefined && patch.assignedDate !== task.assignedDate) parts.push(patch.assignedDate ? `set the start date to ${formatDate(patch.assignedDate)}` : "cleared the start date");
+  if (patch.parentId !== undefined && patch.parentId !== (task.parentId ?? "")) parts.push(patch.parentId ? "made it a subtask" : "made it a task of its own");
+  if (patch.blockedBy && patch.blockedBy.length !== (task.blockedBy ?? []).length) parts.push(patch.blockedBy.length > (task.blockedBy ?? []).length ? "made it wait for another task" : "removed a dependency");
+  if (patch.estimate !== undefined && patch.estimate !== (task.estimate ?? 0)) parts.push(patch.estimate ? `set the estimate to ${hours(patch.estimate)}` : "cleared the estimate");
   if (patch.priority && patch.priority !== task.priority) parts.push(`set ${priorityLabel(patch.priority).toLowerCase()}`);
   if (patch.title && patch.title !== task.title) parts.push(`renamed it to "${patch.title}"`);
   if (patch.description !== undefined && patch.description !== task.description) parts.push("changed the description");
@@ -266,9 +252,10 @@ export function changeNotices(task: Task, patch: Partial<Task>, canApprove: bool
     if (patch.status === "review") out.push({ to: [task.createdBy], text: `asks you to review ${title}` });
     else if (canApprove && task.status === "review" && patch.status === "completed") out.push({ to: [...task.employeeIds, task.createdBy], text: `approved ${title}` });
     else if (canApprove && task.status === "review") out.push({ to: task.employeeIds, text: `asked for changes on ${title}` });
-    else if (patch.status === "completed") out.push({ to: [task.createdBy], text: `completed ${title}` });
+    else if (patch.status === "completed") out.push({ to: [task.createdBy, ...(task.watcherIds ?? [])], text: `completed ${title}` });
+    else if (task.watcherIds?.length) out.push({ to: task.watcherIds, text: `moved ${title} to ${statusLabel(patch.status)}` });
   }
-  if (patch.dueDate && patch.dueDate !== task.dueDate) out.push({ to: task.employeeIds, text: `moved the due date of ${title} to ${formatDate(patch.dueDate)}` });
+  if (patch.dueDate && patch.dueDate !== task.dueDate) out.push({ to: [...task.employeeIds, ...(task.watcherIds ?? [])], text: `moved the due date of ${title} to ${formatDate(patch.dueDate)}` });
   return out;
 }
 

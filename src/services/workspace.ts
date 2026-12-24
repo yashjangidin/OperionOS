@@ -2,6 +2,7 @@
 // at once never overwrite each other. Screens update from the live listeners, not from local copies.
 import {
   collection,
+  deleteField,
   doc,
   getCountFromServer,
   getDoc,
@@ -23,9 +24,9 @@ import {
   type QueryConstraint,
   type WriteBatch,
 } from "firebase/firestore";
-import type { Article, AuditEntry, Client, FeedItem, Member, Notice, Project, Role, StoredFile, Task, Template, TimeEntry, Workspace } from "../app/types";
+import type { Article, AuditEntry, BoardItem, Channel, Client, FeedItem, Member, Message, Notice, Prefs, Project, Role, StoredFile, Task, Template, TimeEntry, Timer, Workspace } from "../app/types";
 import { plainText } from "../app/richText";
-import { COLORS, newId } from "../app/utils";
+import { COLORS, isoDay, newId } from "../app/utils";
 import { db } from "./firebaseAuth";
 
 type Fail = (error: Error) => void;
@@ -113,6 +114,85 @@ export function watchTasks(ws: string, user: { id: string; role: Role }, complet
   );
   return () => stops.forEach((stop) => stop());
 }
+
+// Deleted tasks wait here until the owner empties the trash. Employees see their own private ones.
+export const watchTrash = (who: Who, manager: boolean, onData: (tasks: Task[]) => void, onError: Fail) =>
+  watchList<Task>(
+    query(list(who.ws, "tasks"), manager ? where("isPrivate", "==", false) : where("employeeIds", "array-contains", who.id), where("status", "==", "trashed"), orderBy("updatedAt", "desc"), limit(200)),
+    onData,
+    onError,
+  );
+
+// Small shared lists that are always loaded whole: spaces, custom fields, automations, goals, dashboards, forms, whiteboards.
+export type Kind = "spaces" | "fields" | "automations" | "goals" | "dashboards" | "forms" | "whiteboards" | "views" | "reminders" | "channels";
+export const watchItems = <T extends { createdAt: number }>(ws: string, kind: Kind, onData: (items: T[]) => void, onError: Fail) =>
+  watchList<T>(list(ws, kind), (rows) => onData(rows.sort((a, b) => a.createdAt - b.createdAt)), onError);
+export const saveItem = (who: Who, kind: Kind, { id, ...data }: { id: string; createdAt: number }) => setDoc(doc(list(who.ws, kind), id), { ...data, updatedAt: serverTimestamp() });
+export const changeItem = (who: Who, kind: Kind, id: string, patch: object) => updateDoc(doc(list(who.ws, kind), id), { ...patch, updatedAt: serverTimestamp() });
+export const deleteItem = (who: Who, kind: Kind, id: string) => deleteAll([doc(list(who.ws, kind), id)]);
+// Two lists seen as one, for things that are partly shared and partly one's own.
+function watchBoth<T extends { id: string; createdAt: number }>(first: Query, second: Query, onData: (items: T[]) => void, onError: Fail) {
+  const parts: (T[] | undefined)[] = [];
+  const stops = [first, second].map((source, index) =>
+    watchList<T>(
+      source,
+      (rows) => {
+        parts[index] = rows;
+        if (parts[0] && parts[1]) onData([...new Map([...parts[0], ...parts[1]].map((item) => [item.id, item])).values()].sort((a, b) => a.createdAt - b.createdAt));
+      },
+      onError,
+    ),
+  );
+  return () => stops.forEach((stop) => stop());
+}
+export const watchShared = <T extends { id: string; createdAt: number }>(who: Who, kind: "views", onData: (items: T[]) => void, onError: Fail) =>
+  watchBoth<T>(query(list(who.ws, kind), where("shared", "==", true)), query(list(who.ws, kind), where("by", "==", who.id)), onData, onError);
+export const watchOwn = <T>(who: Who, kind: "reminders", onData: (items: T[]) => void, onError: Fail) => watchList<T>(query(list(who.ws, kind), where("by", "==", who.id)), onData, onError);
+export const watchPrefs = (who: Who, onData: (prefs: Prefs) => void, onError: Fail) => watchDoc<Prefs>(doc(list(who.ws, "prefs"), who.id), (data) => onData(data ?? {}), onError);
+export const savePrefs = (who: Who, patch: Prefs) => setDoc(doc(list(who.ws, "prefs"), who.id), patch, { merge: true });
+
+// One running timer per person, the same on every device.
+const timerRef = (who: Who) => doc(list(who.ws, "timers"), who.id);
+export const watchTimer = (who: Who, onData: (timer: Timer | null) => void, onError: Fail) => watchDoc<Timer>(timerRef(who), onData, onError);
+export async function switchTimer(who: Who, running: Timer | null, next: Timer | null) {
+  const batch = writeBatch(db!);
+  if (running) {
+    const minutes = Math.min(1440, Math.max(1, Math.round((Date.now() - running.startedAt) / 60_000)));
+    const { taskId, taskTitle, projectId, startedAt } = running;
+    batch.set(doc(list(who.ws, "time"), newId()), { taskId, taskTitle, projectId, minutes, date: isoDay(new Date(startedAt)), note: "", by: who.id, createdAt: serverTimestamp() });
+  }
+  if (next) batch.set(timerRef(who), next);
+  else batch.delete(timerRef(who));
+  await batch.commit();
+}
+export const dropTimer = (who: Who) => deleteAll([timerRef(who)]);
+
+// --- Chat
+export const watchChannels = (who: Who, onData: (channels: Channel[]) => void, onError: Fail) =>
+  watchBoth<Channel>(query(list(who.ws, "channels"), where("open", "==", true)), query(list(who.ws, "channels"), where("memberIds", "array-contains", who.id)), onData, onError);
+export const watchMessages = (ws: string, channelId: string, count: number, onData: (items: Message[]) => void, onError: Fail) =>
+  watchList<Message>(query(list(ws, "channels", channelId, "messages"), orderBy("createdAt", "desc"), limit(count)), (rows) => onData(rows.reverse()), onError);
+export async function sendMessage(who: Who, channel: Channel, text: string, mentioned: string[], replyTo = "") {
+  const batch = writeBatch(db!);
+  batch.set(doc(list(who.ws, "channels", channel.id, "messages"), newId()), { text, by: who.id, createdAt: serverTimestamp(), ...(replyTo ? { replyTo } : {}) });
+  batch.update(doc(list(who.ws, "channels"), channel.id), { lastAt: Date.now(), lastBy: who.id });
+  addNotices(batch, who, mentioned, "", `mentioned you in ${channel.name}: ${plainText(text)}`);
+  await batch.commit();
+}
+const messageRef = (who: Who, channelId: string, id: string) => doc(list(who.ws, "channels", channelId, "messages"), id);
+export const changeMessage = (who: Who, channelId: string, id: string, patch: Partial<Pick<Message, "text" | "edited" | "reactions">>) => updateDoc(messageRef(who, channelId, id), patch);
+export const deleteMessage = (who: Who, channelId: string, id: string) => deleteAll([messageRef(who, channelId, id)]);
+export async function deleteChannel(who: Who, channelId: string) {
+  await deleteAll((await getDocs(list(who.ws, "channels", channelId, "messages"))).docs.map((item) => item.ref));
+  await deleteItem(who, "channels", channelId);
+}
+
+// Whiteboard shapes are saved one by one, so two people drawing at once keep both their changes.
+export const saveShapes = (who: Who, boardId: string, items: Record<string, BoardItem | null>) =>
+  updateDoc(doc(list(who.ws, "whiteboards"), boardId), {
+    ...Object.fromEntries(Object.entries(items).map(([id, item]) => [`items.${id}`, item ?? deleteField()])),
+    updatedAt: serverTimestamp(),
+  });
 
 export async function countCompleted(who: Who, manager: boolean, projectId: string) {
   const mine = manager ? where("isPrivate", "==", false) : where("employeeIds", "array-contains", who.id);
@@ -210,8 +290,11 @@ export async function updateTask(
   patch: Partial<Task>,
   extra: { event?: string; notices?: { to: string[]; text: string }[]; next?: Task | null } = {},
 ) {
+  // Custom fields are saved one by one, so two people filling in different ones keep both.
+  const { custom, ...plain } = patch;
+  const fields = Object.fromEntries(Object.entries(custom ?? {}).map(([id, value]) => [`custom.${id}`, value ?? deleteField()]));
   const write = (batch: WriteBatch) => {
-    batch.update(taskRef(who.ws, taskId), { ...patch, ...(extra.next ? { repeat: "" } : {}), updatedAt: serverTimestamp() });
+    batch.update(taskRef(who.ws, taskId), { ...plain, ...fields, ...(extra.next ? { repeat: "" } : {}), updatedAt: serverTimestamp() });
     if (extra.event) addEvent(batch, who, taskId, "event", extra.event);
     for (const notice of extra.notices ?? []) addNotices(batch, who, notice.to, taskId, notice.text);
     if (extra.next) {
@@ -230,10 +313,22 @@ export async function updateTask(
   await batch.commit();
 }
 
-export async function addComment(who: Who, task: Task, text: string) {
+export async function addComment(who: Who, task: Task, text: string, extra: { replyTo?: string; assignedTo?: string; mentioned?: string[] } = {}) {
+  const { replyTo, assignedTo, mentioned = [] } = extra;
   const batch = writeBatch(db!);
-  addEvent(batch, who, task.id, "comment", text);
-  if (!task.isPrivate) addNotices(batch, who, [...task.employeeIds, task.createdBy], task.id, `commented on ${task.title}: ${plainText(text)}`);
+  batch.set(feedRef(who, task.id, newId()), { kind: "comment", text, by: who.id, createdAt: serverTimestamp(), ...(replyTo ? { replyTo } : {}), ...(assignedTo ? { assignedTo, resolved: false } : {}) });
+  if (!task.isPrivate) {
+    const others = [...task.employeeIds, task.createdBy, ...(task.watcherIds ?? [])].filter((id) => id !== assignedTo && !mentioned.includes(id));
+    if (assignedTo) addNotices(batch, who, [assignedTo], task.id, `gave you a comment to act on in ${task.title}: ${plainText(text)}`);
+    addNotices(batch, who, mentioned.filter((id) => id !== assignedTo), task.id, `mentioned you in ${task.title}: ${plainText(text)}`);
+    addNotices(batch, who, others, task.id, `commented on ${task.title}: ${plainText(text)}`);
+  }
+  await batch.commit();
+}
+export const changeComment = (who: Who, taskId: string, itemId: string, patch: Partial<Pick<FeedItem, "reactions" | "resolved">>) => updateDoc(feedRef(who, taskId, itemId), patch);
+export async function notify(who: Who, to: string[], taskId: string, text: string) {
+  const batch = writeBatch(db!);
+  addNotices(batch, who, to, taskId, text);
   await batch.commit();
 }
 const feedRef = (who: Who, taskId: string, itemId: string) => doc(list(who.ws, "tasks", taskId, "feed"), itemId);
@@ -245,6 +340,7 @@ async function taskParts(ws: string, taskId: string) {
   return [...feed.docs, ...files.docs].map((item) => item.ref);
 }
 
+// For good; only from the trash.
 export async function deleteTask(who: Who, task: Task) {
   const parts = await taskParts(who.ws, task.id);
   await deleteAll(parts);
@@ -256,13 +352,13 @@ export async function deleteTask(who: Who, task: Task) {
 
 export async function createProject(
   who: Who,
-  project: Pick<Project, "name" | "description" | "color"> & Partial<Pick<Project, "clientId" | "clientName" | "dueDate">>,
+  project: Pick<Project, "name" | "description" | "color"> & Partial<Pick<Project, "clientId" | "clientName" | "dueDate" | "spaceId" | "folderId" | "stages" | "sections" | "sprint">>,
   files: NewFile[] = [],
   makeTasks: (projectId: string) => Task[] = () => [],
 ) {
   const ref = doc(list(who.ws, "projects"), newId());
   const batch = writeBatch(db!);
-  batch.set(ref, { ...project, sections: [], createdAt: Date.now(), updatedAt: serverTimestamp() });
+  batch.set(ref, { sections: [], ...project, createdAt: Date.now(), updatedAt: serverTimestamp() });
   addAudit(batch, who, `Created the project "${project.name}"`);
   await createTasks(who, makeTasks(ref.id), batch);
   // The project exists from here on, so a file that fails is reported instead of failing the whole project.
@@ -323,7 +419,7 @@ export const saveTemplate = (who: Who, { id, ...template }: Template) =>
 export const deleteTemplate = (who: Who, id: string) => deleteAll([doc(list(who.ws, "templates"), id)]);
 
 // A new article, or only the edited fields of an existing one.
-export const saveArticle = (who: Who, id: string, article: Partial<Pick<Article, "title" | "category" | "body">>) =>
+export const saveArticle = (who: Who, id: string, article: Partial<Pick<Article, "title" | "category" | "body" | "parentId" | "projectId">>) =>
   setDoc(doc(list(who.ws, "articles"), id), { ...article, updatedBy: who.id, updatedAt: serverTimestamp() }, { merge: true });
 export async function deleteArticle(who: Who, article: Article) {
   await commitAll([
@@ -332,8 +428,9 @@ export async function deleteArticle(who: Who, article: Article) {
   ]);
 }
 
-export const addTime = (who: Who, entry: Pick<TimeEntry, "taskId" | "taskTitle" | "projectId" | "minutes" | "date" | "note">) =>
+export const addTime = (who: Who, entry: Pick<TimeEntry, "taskId" | "taskTitle" | "projectId" | "minutes" | "date" | "note"> & Partial<Pick<TimeEntry, "billable">>) =>
   setDoc(doc(list(who.ws, "time"), newId()), { ...entry, by: who.id, createdAt: serverTimestamp() });
+export const changeTime = (who: Who, id: string, patch: Partial<Pick<TimeEntry, "minutes" | "date" | "note" | "billable">>) => updateDoc(doc(list(who.ws, "time"), id), patch);
 export const deleteTime = (who: Who, id: string) => deleteAll([doc(list(who.ws, "time"), id)]);
 
 export const markRead = (who: Who, id: string) => updateDoc(doc(list(who.ws, "notifications"), id), { read: true });
@@ -343,20 +440,22 @@ const myNotices = async (who: Who, ...filters: QueryConstraint[]) =>
 export const markAllRead = async (who: Who) => commitAll((await myNotices(who, where("read", "==", false))).map((ref) => (batch) => batch.update(ref, { read: true })));
 export const clearNotices = async (who: Who) => deleteAll(await myNotices(who));
 
+const EXTRA = ["spaces", "fields", "automations", "goals", "dashboards", "forms", "whiteboards"] as const;
 // Everything the owner can see, for their own backup. Private tasks of other people are not included.
 export async function exportAll(who: Who, people: Member[]) {
   const all = async (...path: string[]) => (await getDocs(list(who.ws, ...path))).docs.map((item) => ({ ...read<Record<string, unknown>>(item), id: item.id }));
   const tasks = (await getDocs(query(list(who.ws, "tasks"), where("isPrivate", "==", false)))).docs.map((item) => ({ ...read<Omit<Task, "id">>(item), id: item.id }));
-  const [workspace, projects, clients, templates, articles, time] = await Promise.all([
+  const [workspace, projects, clients, templates, articles, time, ...rest] = await Promise.all([
     getDoc(workspaceRef(who.ws)).then((item) => read<Workspace>(item)),
     all("projects"),
     all("clients"),
     all("templates"),
     all("articles"),
     all("time"),
+    ...EXTRA.map((kind) => all(kind)),
   ]);
   await commitAll([(batch) => addAudit(batch, who, "Exported all data")]);
-  return { exportedAt: new Date().toISOString(), workspace, people, projects, tasks, clients, templates, articles, time };
+  return { exportedAt: new Date().toISOString(), workspace, people, projects, tasks, clients, templates, articles, time, ...Object.fromEntries(EXTRA.map((kind, index) => [kind, rest[index]])) };
 }
 
 const deleteAll = (refs: DocumentReference[]) => commitAll(refs.map((ref) => (batch) => batch.delete(ref)));

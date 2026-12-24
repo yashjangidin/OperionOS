@@ -4,7 +4,7 @@ import type { Member, Task } from "./types.ts";
 import { parseBlocks, parseInline, plainText } from "./richText.ts";
 import { parseRoute, routeHash } from "./route.ts";
 import { STARTER_TEMPLATES } from "./starterTemplates.ts";
-import { addDays, addMonth, canChangeStatus, canDeleteTask, canEditTask, canSetStatus, changeNotices, clientUpdate, csv, deadlineTone, describeChange, editedFields, filterTasks, hours, NO_FILTER, nextRound, nextStatus, readTags, safeUrl, tasksFromTemplate, templateFromTasks, timeAgo, whatsappLink, formatDate, isOverdue, isoDay, sortByDueDate, today, weekDays, weekSpan } from "./utils.ts";
+import { addDays, addMonth, canChangeStatus, canDeleteTask, canEditTask, canSetStatus, changeNotices, clientUpdate, csv, deadlineTone, describeChange, editedFields, hours, nextRound, readTags, safeUrl, tasksFromTemplate, templateFromTasks, timeAgo, whatsappLink, formatDate, isOverdue, isoDay, sortByDueDate, today, weekDays, weekSpan } from "./utils.ts";
 
 // Early morning in India is still yesterday in UTC.
 assert.equal(isoDay(new Date(2026, 11, 23, 0, 30)), "2026-12-23");
@@ -35,9 +35,9 @@ assert.deepEqual(sortByDueDate([task({ title: "none" }), task({ title: "late", d
 const who = (id: string, role: Member["role"]): Member => ({ id, role, name: id, email: "", designation: "", workspaceId: "w", companyName: "" });
 const boss = who("boss", "employer"), admin = who("adm", "admin"), emp = who("emp", "employee"), other = who("emp2", "employee");
 const shared = task({}), owners = task({ employeeIds: ["boss"] }), secret = task({ isPrivate: true, createdBy: "emp" });
-const can = (user: Member, t: Task) => [canEditTask(user, t, "boss"), canChangeStatus(user, t, "boss"), canDeleteTask(user, t)];
+const can = (user: Member, t: Task) => [canEditTask(user, t, "boss"), canChangeStatus(user, t, "boss"), canDeleteTask(user, t, "boss")];
 assert.deepEqual(can(boss, shared), [true, true, true]);
-assert.deepEqual(can(admin, shared), [true, true, false]);
+assert.deepEqual(can(admin, shared), [true, true, true]); // into the trash; only the owner empties it
 assert.deepEqual(can(admin, owners), [false, false, false]);
 assert.deepEqual(can(emp, shared), [false, true, false]);
 assert.deepEqual(can(other, shared), [false, false, false]);
@@ -46,10 +46,6 @@ assert.deepEqual(can(boss, secret), [false, false, false]);
 
 // Approval
 const review = task({ needsApproval: true, status: "review" });
-assert.equal(nextStatus(task({ status: "ongoing", needsApproval: true }), false), "review");
-assert.equal(nextStatus(task({ status: "ongoing" }), false), "completed");
-assert.equal(nextStatus(review, true), "completed");
-assert.equal(nextStatus(review, false), "ongoing");
 assert.equal(canSetStatus(emp, review, "boss", "completed"), false);
 assert.equal(canSetStatus(admin, review, "boss", "completed"), true);
 assert.equal(canChangeStatus(emp, task({ needsApproval: true, status: "completed" }), "boss"), false);
@@ -86,9 +82,6 @@ assert.throws(() => editedFields(opened, { name: "A", phone: "1", access: ["othe
 assert.deepEqual(editedFields({ tags: undefined as string[] | undefined }, { tags: [] }, { tags: undefined }), {});
 assert.deepEqual(changeNotices(secret, { status: "completed" }, true), []);
 const late = task({ title: "Logo", dueDate: addDays(today(), -1), tags: ["design"] });
-assert.deepEqual(filterTasks([shared, late], { ...NO_FILTER, due: "overdue" }), [late]);
-assert.deepEqual(filterTasks([shared, late], { ...NO_FILTER, text: "DESIGN" }), [late]);
-assert.deepEqual(filterTasks([shared, late], { ...NO_FILTER, person: "nobody" }), []);
 assert.equal(hours(90), "1 h 30 min");
 assert.equal(hours(0), "0 min");
 assert.equal(timeAgo(0, 5 * 60_000), "5 min ago");
