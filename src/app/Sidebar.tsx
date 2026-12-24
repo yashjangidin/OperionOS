@@ -37,6 +37,8 @@ export function Sidebar({ route, unread, onHide }: { route: Route; unread: numbe
   const active = PARENT[route.page] ?? route.page;
   const closed = prefs.closed ?? [];
   const toggle = (id: string) => run(savePrefs(who, { closed: closed.includes(id) ? closed.filter((item) => item !== id) : [...closed, id] }));
+  // "More" starts closed, everything else open.
+  const isClosed = (id: string) => (id === "more" ? !closed.includes(id) && !MORE.some((item) => item.page === active) : closed.includes(id));
   const newChat = channels.some((channel) => channel.lastBy !== user.id && channel.lastAt > (prefs.readAt?.[channel.id] ?? 0) && channel.memberIds.includes(user.id));
   const link = ({ page, label, Icon }: Link) => (
     <a className={`sidebar-nav-item ${active === page ? "active" : ""}`} href={routeHash({ page })} aria-current={active === page ? "page" : undefined} key={page}>
@@ -55,13 +57,13 @@ export function Sidebar({ route, unread, onHide }: { route: Route; unread: numbe
   const branch = (id: string, name: ReactNode, children: ReactNode, action?: ReactNode) => (
     <div className="tree" key={id}>
       <div className="tree-head">
-        <button type="button" aria-expanded={!closed.includes(id)} aria-label="Show or hide" onClick={() => toggle(id)}>
-          <ChevronDown className={`section-chevron ${closed.includes(id) ? "collapsed" : ""}`} size={14} />
+        <button type="button" aria-expanded={!isClosed(id)} aria-label="Show or hide" onClick={() => toggle(id)}>
+          <ChevronDown className={`section-chevron ${isClosed(id) ? "collapsed" : ""}`} size={14} />
         </button>
         {name}
         {action}
       </div>
-      {!closed.includes(id) && <div className="tree-body">{children}</div>}
+      {!isClosed(id) && <div className="tree-body">{children}</div>}
     </div>
   );
   const live = projects.filter((project) => !project.archived);

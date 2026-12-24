@@ -154,6 +154,7 @@ function Canvas({ board }: { board: Whiteboard }) {
   const down = (event: PointerEvent<SVGSVGElement>) => {
     if (event.button > 1 || (event.target as Element).closest("textarea")) return;
     const start = at(event);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // saves the text being written
     setWriting("");
     event.currentTarget.setPointerCapture(event.pointerId);
     const hit = (event.target as Element).closest<SVGElement>("[data-shape]")?.dataset.shape;
@@ -217,7 +218,9 @@ function Canvas({ board }: { board: Whiteboard }) {
       const small = item.kind === "line" ? Math.hypot(item.w, item.h) < 8 : (item.points ?? []).length < 6;
       if (small && !(item.from && to)) return setDraft(({ [now.id as string]: _, ...rest }) => rest);
       if (item.kind === "line") setTool("select");
-      return save({ [now.id]: { ...item, ...(to ? { to } : {}) } }), undefined;
+      const final = to ? { ...item, to } : item;
+      setDraft((current) => ({ ...current, [now.id as string]: final }));
+      return void save({ [now.id]: final });
     }
     save({ [now.id]: item });
   };
@@ -295,7 +298,7 @@ function Canvas({ board }: { board: Whiteboard }) {
           )}
         </span>
       </div>
-      <svg className={`canvas tool-${tool}`} ref={area} onPointerDown={down} onPointerMove={moveTo} onPointerUp={up} onPointerCancel={() => { action.current = null; setDraft({}); }}>
+      <svg className={`canvas tool-${tool}`} ref={area} onMouseDown={(event) => !(event.target as Element).closest("textarea") && event.preventDefault()} onPointerDown={down} onPointerMove={moveTo} onPointerUp={up} onPointerCancel={() => { action.current = null; setDraft({}); }}>
         <defs>
           <pattern id="dots" width={24 * view.zoom} height={24 * view.zoom} x={view.x} y={view.y} patternUnits="userSpaceOnUse">
             <circle cx={1.5} cy={1.5} r={1.2} />

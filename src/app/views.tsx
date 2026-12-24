@@ -154,7 +154,7 @@ export function useTaskView({ tasks, project, saved, start = {}, show = {}, extr
 
 type Scope = { page: Page; id: string; tab: string; tasks: Task[]; projects: Project[]; project?: Project; onDeleteSection?: (section: Section) => void; children?: ReactNode };
 export function TaskViews(props: Scope) {
-  const { views } = useApp();
+  const { views, fields } = useApp();
   const { page, id, tab, project } = props;
   const scope = `${page}/${id}`;
   const list = views.filter((view) => view.scope === scope && view.kind in KINDS);
@@ -187,7 +187,8 @@ export function TaskViews(props: Scope) {
           ))}
         </select>
       </div>
-      <View {...props} kind={kind} saved={saved} scope={scope} key={active} />
+      {/* A new custom field gets its column in the table right away. */}
+      <View {...props} kind={kind} saved={saved} scope={scope} key={kind === "table" ? `${active} ${fields.map((item) => item.id).join()}` : active} />
     </>
   );
 }

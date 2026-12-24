@@ -204,8 +204,9 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
       // Finishing something that still waits, or still has open parts, is allowed after a question.
       const waits = openBlockers(task, data.tasks);
       const parts = descendants(task.id, data.tasks).filter((item) => item.status !== "completed").length;
-      if (patch.status !== "completed" || task.status === "completed" || (!waits.length && !parts)) return save();
-      const reasons = [waits.length && `It waits for ${waits.map((item) => item.title).join(", ")}.`, parts && `${plural(parts, "subtask")} still open.`].filter(Boolean).join(" ");
+      const steps = (task.subtasks ?? []).filter((step) => !step.done).length;
+      if (patch.status !== "completed" || task.status === "completed" || (!waits.length && !parts && !steps)) return save();
+      const reasons = [waits.length && `It waits for ${waits.map((item) => item.title).join(", ")}.`, parts && `${plural(parts, "subtask")} still open.`, steps && `${plural(steps, "checklist step")} not ticked.`].filter(Boolean).join(" ");
       return setConfirming({ title: "Complete anyway", message: `${reasons} Complete ${task.title} anyway?`, action: save, calm: true });
     },
     askDeleteTask: (task) => {

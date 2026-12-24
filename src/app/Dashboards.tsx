@@ -338,7 +338,7 @@ function Burndown({ project, tasks }: { project: Project; tasks: Task[] }) {
             </text>
           </g>
         ))}
-        <line className="ideal" x1={x(0)} y1={y(real[0])} x2={x(length)} y2={y(0)} />
+        <line className="ideal" x1={x(0)} y1={y(top)} x2={x(length)} y2={y(0)} />
         <polyline points={real.map((value, index) => `${x(index)},${y(value)}`).join(" ")} />
         <circle cx={x(shown)} cy={y(real[shown] ?? 0)} r={5} />
         <text x={x(0)} y={h - 6}>

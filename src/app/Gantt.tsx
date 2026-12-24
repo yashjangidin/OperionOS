@@ -33,7 +33,7 @@ function useAxis(tasks: Task[]) {
     <div className="axis" style={{ width: count * width }}>
       {months.map((day, index) => (
         <strong key={day} style={{ left: daysBetween(start, day) * width, width: ((months[index + 1] ? daysBetween(day, months[index + 1]) : count - daysBetween(start, day)) * width) }}>
-          {formatMonth(day)}
+          <span className="axis-month">{formatMonth(day)}</span>
         </strong>
       ))}
       {days.map((day, index) =>
