@@ -1,8 +1,8 @@
-import { Bold, Eye, EyeOff, Italic, Link2, List, ListOrdered, Underline, X } from "lucide-react";
-import { Component, type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Bold, Eye, EyeOff, FolderKanban, Italic, Link2, List, ListOrdered, Underline, X } from "lucide-react";
+import { Component, type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Inline, parseBlocks } from "./richText";
-import type { Member } from "./types";
-import { errorText, initials } from "./utils";
+import type { Member, Project } from "./types";
+import { COLORS, errorText, initials } from "./utils";
 
 export function Modal({
   title,
@@ -17,20 +17,21 @@ export function Modal({
   children: ReactNode;
   className?: string;
 }) {
-  const card = useDialog(onClose);
+  const { card, close, backdrop, ask } = useDialog(onClose);
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="modal-backdrop" {...backdrop}>
       <section className={`modal-card ${className}`} role="dialog" aria-modal="true" aria-label={title} ref={card} tabIndex={-1}>
         <div className="modal-head">
           <div>
             <h2>{title}</h2>
             {subtitle && <p className="modal-subtitle">{subtitle}</p>}
           </div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label="Close">
+          <button className="icon-button" type="button" onClick={close} aria-label="Close">
             <X size={18} />
           </button>
         </div>
         {children}
+        {ask}
       </section>
     </div>
   );
@@ -40,8 +41,16 @@ export function Modal({
 const openDialogs: HTMLElement[] = [];
 export function useDialog(onClose: () => void) {
   const ref = useRef<HTMLElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
+  const typed = useRef(new Set<HTMLFormElement>()); // forms someone wrote in
+  const [asking, setAsking] = useState(false);
+  // Text that is not saved yet is never thrown away without a question.
+  const leave = () => {
+    const unsaved = [...typed.current].some((form) => form.isConnected && [...new FormData(form).values()].some((value) => value !== "" && !(value instanceof File && !value.size)));
+    if (unsaved) setAsking(true);
+    else onClose();
+  };
+  const close = useRef(leave);
+  close.current = leave;
   useEffect(() => {
     const card = ref.current;
     if (!card) return undefined;
@@ -59,15 +68,43 @@ export function useDialog(onClose: () => void) {
       event.preventDefault();
       (event.shiftKey ? stops[stops.length - 1] : stops[0])?.focus();
     };
+    const typing = ({ target }: Event) => {
+      const form = target instanceof Element && !target.matches("[type=search]") && target.closest("form");
+      if (form) typed.current.add(form);
+    };
+    const cleared = ({ target }: Event) => typed.current.delete(target as HTMLFormElement);
+    card.addEventListener("input", typing);
+    card.addEventListener("reset", cleared);
     document.addEventListener("keydown", keys);
     return () => {
+      card.removeEventListener("input", typing);
+      card.removeEventListener("reset", cleared);
       document.removeEventListener("keydown", keys);
       openDialogs.splice(openDialogs.indexOf(card), 1);
       if (!openDialogs.length) document.body.style.overflow = "";
       before?.focus();
     };
   }, []);
-  return ref;
+  return {
+    card: ref,
+    close: leave,
+    // A press on the page around the card closes it; a press on that page's scrollbar does not.
+    backdrop: {
+      role: "presentation",
+      onMouseDown: (event: MouseEvent<HTMLElement>) => event.target === event.currentTarget && event.clientX < event.currentTarget.clientWidth && leave(),
+    },
+    ask: asking && (
+      <div className="leave-bar" role="alertdialog" aria-label="Unsaved text">
+        <strong>You wrote something that is not saved.</strong>
+        <button className="secondary-button" type="button" autoFocus onClick={() => setAsking(false)}>
+          Keep writing
+        </button>
+        <button className="danger-button" type="button" onClick={onClose}>
+          Discard
+        </button>
+      </div>
+    ),
+  };
 }
 
 export function PasswordField({ name, placeholder, autoComplete = "current-password" }: { name: string; placeholder: string; autoComplete?: string }) {
@@ -83,9 +120,36 @@ export function PasswordField({ name, placeholder, autoComplete = "current-passw
   );
 }
 
+// The same person always gets the same colour.
+const toneOf = (id: string) => [...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 0) % COLORS.length;
+export function ProjectDot({ project, size }: { project: Project; size?: "small" | "large" }) {
+  return (
+    <span className={`project-dot ${size ?? ""} tone-${Math.max(0, COLORS.indexOf(project.color))}`}>
+      <FolderKanban size={size === "large" ? 21 : size ? 13 : 17} />
+    </span>
+  );
+}
+export function Logo({ size = 36 }: { size?: number }) {
+  return (
+    <svg className="logo" width={size} height={size} viewBox="0 0 32 32" fill="none" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="16" cy="16" r="16" />
+      <path d="M20.6 8.7A8.6 8.6 0 1 0 24.6 16" />
+      <path className="logo-tick" d="M12.6 15.4l3.8 3.8L25.4 9.6" />
+    </svg>
+  );
+}
+// The wavy line under headlines.
+export function Squiggle() {
+  return (
+    <svg className="squiggle" width="84" height="10" viewBox="0 0 84 10" aria-hidden="true">
+      <path d="M2 5q5-7 10 0t10 0 10 0 10 0 10 0 10 0 10 0 10 0" />
+    </svg>
+  );
+}
+
 export function Avatar({ person, className = "task-assignee-avatar", zIndex }: { person?: Member; className?: string; zIndex?: number }) {
   return (
-    <span className={className} title={person?.name ?? "Former member"} style={zIndex ? { zIndex } : undefined}>
+    <span className={`${className} tone-${toneOf(person?.id ?? "")}`} title={person?.name ?? "Former member"} style={zIndex ? { zIndex } : undefined}>
       {person ? initials(person.name) : "?"}
     </span>
   );
@@ -97,6 +161,7 @@ export function PageHead({ title, note, children }: { title: string; note?: stri
       <div>
         <h2>{title}</h2>
         {note && <p>{note}</p>}
+        <Squiggle />
       </div>
       <div className="page-actions">{children}</div>
     </div>
@@ -202,8 +267,12 @@ export function RichEditor({ name, defaultValue = "", placeholder, rows = 5, max
 export function useSubmit(save: (form: FormData, element: HTMLFormElement) => Promise<void>, fallback: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const saving = useRef(false); // `busy` disables the button only after the next draw, too late for a double click
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (saving.current) return;
+    if (!navigator.onLine) return setError("You are offline. Your text stays here; save it when the connection is back.");
+    saving.current = true;
     const element = event.currentTarget;
     const form = new FormData(element);
     setBusy(true);
@@ -213,6 +282,7 @@ export function useSubmit(save: (form: FormData, element: HTMLFormElement) => Pr
     } catch (reason) {
       setError(errorText(reason, fallback));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
@@ -242,7 +312,7 @@ export function Loading({ error }: { error: string }) {
       {error}
     </div>
   ) : (
-    <div className="empty-state">Loading...</div>
+    <div className="spinner" role="status" aria-label="Loading" />
   );
 }
 

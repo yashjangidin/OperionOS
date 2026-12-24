@@ -10,6 +10,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -209,14 +210,23 @@ export async function updateTask(
   patch: Partial<Task>,
   extra: { event?: string; notices?: { to: string[]; text: string }[]; next?: Task | null } = {},
 ) {
+  const write = (batch: WriteBatch) => {
+    batch.update(taskRef(who.ws, taskId), { ...patch, ...(extra.next ? { repeat: "" } : {}), updatedAt: serverTimestamp() });
+    if (extra.event) addEvent(batch, who, taskId, "event", extra.event);
+    for (const notice of extra.notices ?? []) addNotices(batch, who, notice.to, taskId, notice.text);
+    if (extra.next) {
+      const { id, ...next } = extra.next;
+      batch.set(taskRef(who.ws, id), { ...next, repeatOf: taskId, updatedAt: serverTimestamp() });
+    }
+  };
+  if (extra.next)
+    // Two people completing the same repeating task at once must not make two next rounds.
+    return runTransaction(db!, async (transaction) => {
+      const now = await transaction.get(taskRef(who.ws, taskId));
+      if (now.data()?.status !== "completed") write(transaction as unknown as WriteBatch); // same methods
+    });
   const batch = writeBatch(db!);
-  batch.update(taskRef(who.ws, taskId), { ...patch, ...(extra.next ? { repeat: "" } : {}), updatedAt: serverTimestamp() });
-  if (extra.event) addEvent(batch, who, taskId, "event", extra.event);
-  for (const notice of extra.notices ?? []) addNotices(batch, who, notice.to, taskId, notice.text);
-  if (extra.next) {
-    const { id, ...next } = extra.next;
-    batch.set(taskRef(who.ws, id), { ...next, repeatOf: taskId, updatedAt: serverTimestamp() });
-  }
+  write(batch);
   await batch.commit();
 }
 
@@ -255,8 +265,10 @@ export async function createProject(
   batch.set(ref, { ...project, sections: [], createdAt: Date.now(), updatedAt: serverTimestamp() });
   addAudit(batch, who, `Created the project "${project.name}"`);
   await createTasks(who, makeTasks(ref.id), batch);
-  for (const file of files) await addFile(who, "projects", ref.id, file);
-  return ref.id;
+  // The project exists from here on, so a file that fails is reported instead of failing the whole project.
+  const failed: string[] = [];
+  for (const file of files) await addFile(who, "projects", ref.id, file).catch(() => failed.push(file.name));
+  return { id: ref.id, failed };
 }
 
 export async function updateProject(who: Who, projectId: string, patch: Partial<Omit<Project, "id" | "createdAt">>, audit = "") {
@@ -288,12 +300,14 @@ export const addFile = (who: Who, owner: "projects" | "tasks", id: string, file:
 export const deleteFile = (who: Who, owner: "projects" | "tasks", id: string, fileId: string) =>
   deleteAll([doc(list(who.ws, owner, id, "files"), fileId)]);
 
-export async function saveClient(who: Who, client: Client, projectIds: string[], isNew: boolean) {
-  const { id, ...data } = client;
+// `changed` = only the edited fields of an existing client; without it the client is new.
+export async function saveClient(who: Who, { id, ...data }: Client, projectIds: string[], changed?: Partial<Client>) {
   const batch = writeBatch(db!);
-  batch.set(doc(list(who.ws, "clients"), id), { ...data, updatedAt: serverTimestamp() });
-  for (const projectId of projectIds) batch.update(doc(list(who.ws, "projects"), projectId), { clientName: client.name, updatedAt: serverTimestamp() });
-  addAudit(batch, who, `${isNew ? "Added" : "Changed"} the client ${client.name}`);
+  const ref = doc(list(who.ws, "clients"), id);
+  if (changed) batch.update(ref, { ...changed, updatedAt: serverTimestamp() });
+  else batch.set(ref, { ...data, updatedAt: serverTimestamp() });
+  for (const projectId of projectIds) batch.update(doc(list(who.ws, "projects"), projectId), { clientName: data.name, updatedAt: serverTimestamp() });
+  addAudit(batch, who, `${changed ? "Changed" : "Added"} the client ${data.name}`);
   await batch.commit();
 }
 export async function deleteClient(who: Who, client: Client, projectIds: string[]) {
@@ -308,8 +322,9 @@ export const saveTemplate = (who: Who, { id, ...template }: Template) =>
   setDoc(doc(list(who.ws, "templates"), id), { ...template, updatedAt: serverTimestamp() });
 export const deleteTemplate = (who: Who, id: string) => deleteAll([doc(list(who.ws, "templates"), id)]);
 
-export const saveArticle = (who: Who, id: string, article: Pick<Article, "title" | "category" | "body">) =>
-  setDoc(doc(list(who.ws, "articles"), id), { ...article, updatedBy: who.id, updatedAt: serverTimestamp() });
+// A new article, or only the edited fields of an existing one.
+export const saveArticle = (who: Who, id: string, article: Partial<Pick<Article, "title" | "category" | "body">>) =>
+  setDoc(doc(list(who.ws, "articles"), id), { ...article, updatedBy: who.id, updatedAt: serverTimestamp() }, { merge: true });
 export async function deleteArticle(who: Who, article: Article) {
   await commitAll([
     (batch) => batch.delete(doc(list(who.ws, "articles"), article.id)),
@@ -321,8 +336,12 @@ export const addTime = (who: Who, entry: Pick<TimeEntry, "taskId" | "taskTitle" 
   setDoc(doc(list(who.ws, "time"), newId()), { ...entry, by: who.id, createdAt: serverTimestamp() });
 export const deleteTime = (who: Who, id: string) => deleteAll([doc(list(who.ws, "time"), id)]);
 
-export const markRead = (who: Who, ids: string[]) => commitAll(ids.map((id) => (batch) => batch.update(doc(list(who.ws, "notifications"), id), { read: true })));
-export const clearNotices = (who: Who, ids: string[]) => deleteAll(ids.map((id) => doc(list(who.ws, "notifications"), id)));
+export const markRead = (who: Who, id: string) => updateDoc(doc(list(who.ws, "notifications"), id), { read: true });
+// All of the person's messages, also those older than the ones on screen.
+const myNotices = async (who: Who, ...filters: QueryConstraint[]) =>
+  (await getDocs(query(list(who.ws, "notifications"), where("to", "==", who.id), ...filters))).docs.map((item) => item.ref);
+export const markAllRead = async (who: Who) => commitAll((await myNotices(who, where("read", "==", false))).map((ref) => (batch) => batch.update(ref, { read: true })));
+export const clearNotices = async (who: Who) => deleteAll(await myNotices(who));
 
 // Everything the owner can see, for their own backup. Private tasks of other people are not included.
 export async function exportAll(who: Who, people: Member[]) {

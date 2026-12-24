@@ -27,9 +27,14 @@ export function routeHash({ page = "home", id = "", tab = "", task = "" }: Parti
 export function go(route: Partial<Route>) {
   window.location.hash = routeHash(route);
 }
-// Closing a task window: Back should not open it again.
-export function replaceRoute(route: Partial<Route>) {
-  window.location.replace(routeHash(route));
+// A task window lies over the page: closing it steps back, so Back never needs an extra press or opens it again.
+export function goOver(route: Partial<Route>) {
+  window.history.pushState({ over: true }, "", routeHash(route));
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+export function leaveOver(route: Partial<Route>) {
+  if (window.history.state?.over) window.history.back();
+  else window.location.replace(routeHash(route)); // opened from a link
 }
 export function useRoute() {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));

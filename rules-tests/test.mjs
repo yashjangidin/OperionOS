@@ -164,6 +164,10 @@ await deny("next round for someone else", () => save(emp, finish, (b) => b.set(T
 await deny("next round with a new title", () => save(emp, finish, (b) => b.set(T(emp, "rep2"), round({ title: "x" }))));
 await allow("worker completes a repeating task", () => save(emp, finish, (b) => b.set(T(emp, "rep2"), round())));
 await deny("second next round from the same task", () => save(emp, finish, (b) => b.set(T(emp, "rep3"), round())));
+await allow("plain task for time stamps", () => setDoc(T(boss, "stamp"), task("boss", ["emp"], { repeat: "weekly" })));
+await deny("worker changes the completion time by itself", () => edit(T(emp, "stamp"), { completedAt: 5 }));
+await deny("worker switches a repeat off without completing", () => edit(T(emp, "stamp"), { repeat: "" }));
+await allow("worker moves the status", () => edit(T(emp, "stamp"), { status: "ongoing", completedAt: 0 }));
 await deny("worker makes own task repeat", () => edit(T(emp, "rep"), { repeat: "daily" }));
 
 // Comments, history, task files
@@ -238,6 +242,7 @@ await allow("worker deletes own time", () => deleteDoc(sub(emp, "time", "m1")));
 // Audit log
 const audit = (by) => ({ by, text: "did it", createdAt: serverTimestamp() });
 await allow("audit line", () => setDoc(sub(admin, "audit", "l1"), audit("admin")));
+await deny("employee writes an audit line", () => setDoc(sub(emp, "audit", "l3"), audit("emp")));
 await deny("audit line in someone else's name", () => setDoc(sub(admin, "audit", "l2"), audit("boss")));
 await allow("owner reads audit", () => getDocs(query(collection(boss, "operionWorkspaces", ws, "audit"), orderBy("createdAt", "desc"), limit(200))));
 await deny("admin reads audit", () => getDocs(collection(admin, "operionWorkspaces", ws, "audit")));
@@ -261,6 +266,7 @@ await deny("employee reactivation by self is not possible", () => updateDoc(P(em
 await allow("owner removes employee", () => updateDoc(P(boss, "emp2"), { active: false }));
 await deny("removed employee reads tasks", () => tasks(emp2, where("employeeIds", "array-contains", "emp2")));
 await deny("removed employee edits task", () => edit(T(emp2, "t1"), { status: "completed" }));
+await deny("removed employee renames self", () => updateDoc(P(emp2, "emp2"), { name: "Ghost" }));
 await deny("removed employee lets self back in", () => updateDoc(P(emp2, "emp2"), { active: true }));
 await allow("owner lets employee back in", () => updateDoc(P(boss, "emp2"), { active: true }));
 await allow("returned employee works", () => edit(T(emp2, "t1"), { status: "completed" }));

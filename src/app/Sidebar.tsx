@@ -1,14 +1,14 @@
-import { BookOpen, Building2, ChartColumn, CheckCircle2, Clock, Inbox, LayoutGrid, LayoutTemplate, type LucideIcon, LogOut, Menu, Plus, Settings, Users } from "lucide-react";
+import { BookOpen, Building2, ChartColumn, CheckCircle2, Clock, FolderKanban, House, Inbox, LayoutTemplate, type LucideIcon, LogOut, Menu, Plus, Settings, Users } from "lucide-react";
 import { signOutFirebase } from "../services/firebaseAuth";
 import { useApp } from "./AppContext";
 import { type Page, type Route, routeHash } from "./route";
-import { initials } from "./utils";
+import { Avatar, Logo, ProjectDot } from "./ui";
 
 const LINKS: { page: Page; label: string; Icon: LucideIcon; manager?: boolean }[] = [
-  { page: "home", label: "Home", Icon: LayoutGrid },
+  { page: "home", label: "Home", Icon: House },
   { page: "inbox", label: "Inbox", Icon: Inbox },
   { page: "tasks", label: "My tasks", Icon: CheckCircle2 },
-  { page: "projects", label: "Projects", Icon: LayoutGrid },
+  { page: "projects", label: "Projects", Icon: FolderKanban },
   { page: "clients", label: "Clients", Icon: Building2, manager: true },
   { page: "templates", label: "Templates", Icon: LayoutTemplate, manager: true },
   { page: "articles", label: "Knowledge base", Icon: BookOpen },
@@ -25,7 +25,8 @@ export function Sidebar({ route, unread, onHide }: { route: Route; unread: numbe
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
-        <span>Operion</span>
+        <Logo />
+        <span>OperionOS</span>
         <button className="sidebar-collapse-button" type="button" onClick={onHide} aria-label="Hide menu" title="Hide menu">
           <Menu size={18} />
         </button>
@@ -56,15 +57,13 @@ export function Sidebar({ route, unread, onHide }: { route: Route; unread: numbe
               href={routeHash({ page: "project", id: project.id })}
               key={project.id}
             >
-              <span className="sidebar-project-icon" style={{ background: project.color }}>
-                <LayoutGrid size={14} />
-              </span>
+              <ProjectDot project={project} size="small" />
               <span>{project.name}</span>
             </a>
           ))}
       </nav>
       <div className="sidebar-user">
-        <span className="person-avatar">{initials(user.name)}</span>
+        <Avatar person={user} className="person-avatar" />
         <span>
           {user.name}
           <small>{user.designation}</small>

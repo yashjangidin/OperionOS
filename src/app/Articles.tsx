@@ -5,7 +5,7 @@ import { useApp } from "./AppContext";
 import { go } from "./route";
 import type { Article } from "./types";
 import { Loading, PageHead, RichEditor, RichText, useSubmit, useWatch } from "./ui";
-import { field, newId, timeAgo } from "./utils";
+import { editedFields, field, newId, timeAgo } from "./utils";
 
 export default function Articles({ id, editing }: { id: string; editing: boolean }) {
   const { who, manager, nameOf, confirm, run } = useApp();
@@ -85,10 +85,12 @@ export default function Articles({ id, editing }: { id: string; editing: boolean
 
 function ArticleForm({ id, article, categories }: { id: string; article?: Article; categories: string[] }) {
   const { who } = useApp();
+  const [before] = useState(article); // as it was when editing began
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     const title = field(form, "title");
     if (!title) throw new Error("Add a title.");
-    await saveArticle(who, id, { title, category: field(form, "category"), body: field(form, "body") });
+    const next = { title, category: field(form, "category"), body: field(form, "body") };
+    await saveArticle(who, id, before && article ? editedFields(before, next, article) : next);
     go({ page: "article", id });
   }, "Could not save the article.");
   return (

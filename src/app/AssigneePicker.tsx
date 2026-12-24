@@ -1,11 +1,14 @@
 import type { DragEvent } from "react";
 import { useApp } from "./AppContext";
 import type { Member } from "./types";
-import { initials } from "./utils";
+import { Avatar } from "./ui";
 
 export function AssigneePicker({ selectedIds, setSelectedIds }: { selectedIds: string[]; setSelectedIds: (ids: string[]) => void }) {
-  const { user, members } = useApp();
-  const people = [user, ...members.filter((member) => member.id !== user.id)];
+  const { user, members, lookup, nameOf } = useApp();
+  const active = [user, ...members.filter((member) => member.id !== user.id)];
+  // Someone who left the team is still on their old tasks and must be removable.
+  const left = selectedIds.filter((id) => !active.some((person) => person.id === id)).map((id) => lookup.get(id) ?? ({ id, name: nameOf(id), designation: "" } as Member));
+  const people = [...active, ...left];
   const selected = people.filter((person) => selectedIds.includes(person.id));
   const available = people.filter((person) => !selectedIds.includes(person.id));
   const move = (personId: string, include: boolean) => {
@@ -27,7 +30,7 @@ export function AssigneePicker({ selectedIds, setSelectedIds }: { selectedIds: s
       }}
       key={person.id}
     >
-      <span className="employee-drag-avatar">{initials(person.name)}</span>
+      <Avatar person={person} className="person-avatar" />
       <span>
         <strong>{person.name}</strong>
         <small>{person.designation}</small>

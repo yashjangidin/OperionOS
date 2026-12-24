@@ -9,7 +9,7 @@ import { go, type Route } from "./route";
 import { STARTER_TEMPLATES } from "./starterTemplates";
 import type { Article, Project, Repeat, TaskPriority, Template } from "./types";
 import { Modal, PasswordField, RichEditor, useSubmit, useWatch } from "./ui";
-import { COLORS, field, newId, plural, readTags, REPEATS, tasksFromTemplate, today, whatsappLink } from "./utils";
+import { COLORS, editedFields, field, newId, plural, readTags, REPEATS, tasksFromTemplate, today, whatsappLink } from "./utils";
 
 export type DialogProps = { onClose: () => void; onDone: (message: string) => void };
 
@@ -69,7 +69,8 @@ export function ProjectDialog({ project, clientId, templateId, onClose, onDone }
       clientName: client?.name ?? "",
     };
     if (project) {
-      await updateProject(who, project.id, details, `Changed the project "${name}"`);
+      const live = projects.find((item) => item.id === project.id) ?? project;
+      await updateProject(who, project.id, editedFields(project, details, live), `Changed the project "${name}"`);
       onDone("Project saved.");
       return;
     }
@@ -77,10 +78,10 @@ export function ProjectDialog({ project, clientId, templateId, onClose, onDone }
     const link = field(form, "link");
     const files = [...(await Promise.all(picked.map(readUpload))), ...(link ? [readLink(link)] : [])];
     const plan = templates.find((item) => item.id === template);
-    const id = await createProject(who, { ...details, color: COLORS[projects.length % COLORS.length] }, files, (projectId) =>
+    const { id, failed } = await createProject(who, { ...details, color: COLORS[projects.length % COLORS.length] }, files, (projectId) =>
       plan ? tasksFromTemplate(plan, { projectId, start: field(form, "start"), employeeId: field(form, "employeeId"), createdBy: user.id }) : [],
     );
-    onDone(`${name} created${plan ? ` with ${plural(plan.tasks.length, "task")}` : ""}.`);
+    onDone(`${name} created${plan ? ` with ${plural(plan.tasks.length, "task")}` : ""}.${failed.length ? ` Not added: ${failed.join(", ")}. Try again under Files.` : ""}`);
     go({ page: "project", id });
   }, "Could not save the project.");
   return (

@@ -24,6 +24,7 @@ export type AppValue = SessionData & {
   run: (write: Promise<unknown>, done?: string) => void; // reports the result of a save
   confirm: (title: string, message: string, action: () => void) => void;
   saveTask: (task: Task, patch: Partial<Task>, done?: string) => void;
+  writeTask: (task: Task, patch: Partial<Task>) => Promise<void>; // for forms, which wait for the result
   askDeleteTask: (task: Task) => void;
   askDeleteProject: (project: Project) => void;
   saveSections: (project: Project, sections: Section[]) => void;

@@ -1,4 +1,4 @@
-import { LayoutGrid, Trash2 } from "lucide-react";
+import { ChevronDown, FolderKanban, Trash2 } from "lucide-react";
 import { type DragEvent, type ReactNode, useState } from "react";
 import { useApp } from "./AppContext";
 import type { Task } from "./types";
@@ -18,6 +18,8 @@ import {
   type TaskSort,
 } from "./utils";
 
+// The circle changes at once, so the second half of a double click would count as another step.
+let clicked = { id: "", at: 0 };
 export function StatusCheck({ task }: { task: Task }) {
   const { user, workspace, saveTask } = useApp();
   const next = nextStatus(task, canEditTask(user, task, workspace.employerId));
@@ -29,7 +31,11 @@ export function StatusCheck({ task }: { task: Task }) {
       title={`${statusLabel(task.status)}. Click for ${statusLabel(next)}`}
       aria-label={label}
       disabled={!canChangeStatus(user, task, workspace.employerId)}
-      onClick={() => saveTask(task, { status: next })}
+      onClick={() => {
+        if (clicked.id === task.id && Date.now() - clicked.at < 600) return;
+        clicked = { id: task.id, at: Date.now() };
+        saveTask(task, { status: next });
+      }}
     >
       {task.status === "completed" ? "✓" : ""}
     </button>
@@ -77,7 +83,7 @@ export function TaskTable({ groups, showProject = false }: { groups: TaskGroup[]
                 aria-expanded={!isClosed}
                 onClick={() => setClosed((ids) => (isClosed ? ids.filter((id) => id !== group.id) : [...ids, group.id]))}
               >
-                <span className={`section-chevron ${isClosed ? "collapsed" : ""}`}>▾</span>
+                <ChevronDown className={`section-chevron ${isClosed ? "collapsed" : ""}`} size={17} />
                 <strong>{group.name}</strong>
                 <small>{group.tasks.length}</small>
               </button>
@@ -110,7 +116,7 @@ export function TaskTable({ groups, showProject = false }: { groups: TaskGroup[]
                         {task.isPrivate && <small>Private</small>}
                         {project && (
                           <small>
-                            <LayoutGrid size={11} /> {project.name}
+                            <FolderKanban size={12} /> {project.name}
                           </small>
                         )}
                         {(task.tags ?? []).map((tag) => (

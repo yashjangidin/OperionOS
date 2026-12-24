@@ -1,13 +1,13 @@
-import { LayoutGrid, MessageCircle, Plus, Trash2, UserPlus } from "lucide-react";
+import { MessageCircle, Plus, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { clearNotices, markRead, updateMember } from "../services/workspace";
+import { clearNotices, markAllRead, markRead, updateMember } from "../services/workspace";
 import { useApp } from "./AppContext";
-import { go } from "./route";
+import { go, type Page, routeHash } from "./route";
 import { type TaskGroup, TaskTable, useTaskFilter } from "./TaskTable";
 import type { Project, Role, Task } from "./types";
-import { Avatar, Meter, PageHead } from "./ui";
+import { Avatar, Meter, PageHead, ProjectDot, Squiggle } from "./ui";
 import { useProgress } from "./useProgress";
-import { addDays, canEditTask, COLUMNS, firstName, formatDate, formatToday, greeting, initials, isOverdue, memberUpdate, plural, sortByDueDate, timeAgo, today } from "./utils";
+import { addDays, canEditTask, COLUMNS, firstName, formatDate, formatToday, greeting, isOverdue, memberUpdate, plural, sortByDueDate, timeAgo, today } from "./utils";
 
 export function Home() {
   const { user, workspace, manager, owner, projects, tasks, members, open } = useApp();
@@ -15,14 +15,21 @@ export function Home() {
   const waiting = tasks.filter((task) => task.status === "review" && canEditTask(user, task, workspace.employerId));
   const late = manager ? tasks.filter((task) => isOverdue(task) && !task.isPrivate) : [];
   const shown = projects.filter((project) => !project.archived).slice(-6).reverse();
+  const numbers: [label: string, count: number, page: Page, bad?: boolean][] = [
+    ["My open tasks", mine.length, "tasks"],
+    ["Due today", mine.filter((task) => task.dueDate === today()).length, "tasks"],
+    ["My overdue", mine.filter(isOverdue).length, "tasks", true],
+  ];
+  if (manager) numbers.push(["Waiting for approval", waiting.length, "reports"], ["Overdue in the team", late.length, "reports", true]);
   return (
     <>
       <div className="home-head">
         <div>
           <p>{formatToday()}</p>
           <h2>
-            {greeting()}, <span>{firstName(user.name)}</span>
+            {greeting()}, {firstName(user.name)}
           </h2>
+          <Squiggle />
         </div>
         <div className="page-actions">
           <button className="secondary-button" type="button" onClick={() => open({ kind: "task", projectId: null })}>
@@ -36,6 +43,14 @@ export function Home() {
             </button>
           )}
         </div>
+      </div>
+      <div className="stats">
+        {numbers.map(([label, count, page, bad]) => (
+          <a href={routeHash({ page })} key={label}>
+            <strong className={bad && count ? "overdue" : ""}>{count}</strong>
+            <span>{label}</span>
+          </a>
+        ))}
       </div>
       {owner && !members.length && (
         <section className="card">
@@ -83,9 +98,7 @@ function ProjectCards({ projects }: { projects: Project[] }) {
         const { done, total } = progress(project.id);
         return (
           <a className="item-card" href={`#/project/${project.id}`} key={project.id}>
-            <span className="project-dot" style={{ background: project.color }}>
-              <LayoutGrid size={16} />
-            </span>
+            <ProjectDot project={project} />
             <strong>{project.name}</strong>
             <small>
               {[project.clientName, `${done} of ${plural(total, manager ? "task" : "own task")} done`, project.dueDate && `due ${formatDate(project.dueDate)}`].filter(Boolean).join(" · ")}
@@ -171,12 +184,12 @@ export function Inbox() {
     <>
       <PageHead title="Inbox" note={unread.length ? `${unread.length} unread` : "All read"}>
         {unread.length > 0 && (
-          <button className="secondary-button" type="button" onClick={() => run(markRead(who, unread.map((notice) => notice.id)))}>
+          <button className="secondary-button" type="button" onClick={() => run(markAllRead(who))}>
             Mark all read
           </button>
         )}
         {notices.length > 0 && (
-          <button className="secondary-button" type="button" onClick={() => run(clearNotices(who, notices.map((notice) => notice.id)), "Inbox cleared.")}>
+          <button className="secondary-button" type="button" onClick={() => run(clearNotices(who), "Inbox cleared.")}>
             Clear
           </button>
         )}
@@ -195,7 +208,7 @@ export function Inbox() {
                   className={notice.read ? "" : "unread"}
                   type="button"
                   onClick={() => {
-                    if (!notice.read) run(markRead(who, [notice.id]));
+                    if (!notice.read) run(markRead(who, notice.id));
                     if (notice.taskId) openTask(notice.taskId);
                   }}
                 >
@@ -251,7 +264,7 @@ export function Team() {
                   <tr key={member.id}>
                     <td>
                       <span className="person-cell">
-                        <span className="person-avatar">{initials(member.name)}</span>
+                        <Avatar person={member} className="person-avatar" />
                         <span>
                           {member.name}
                           <small>{[member.designation, member.email].filter(Boolean).join(" · ")}</small>

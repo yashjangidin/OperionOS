@@ -4,7 +4,7 @@ import type { Member, Task } from "./types.ts";
 import { parseBlocks, parseInline, plainText } from "./richText.ts";
 import { parseRoute, routeHash } from "./route.ts";
 import { STARTER_TEMPLATES } from "./starterTemplates.ts";
-import { addDays, addMonth, canChangeStatus, canDeleteTask, canEditTask, canSetStatus, changeNotices, clientUpdate, csv, deadlineGradient, describeChange, filterTasks, hours, NO_FILTER, nextRound, nextStatus, readTags, safeUrl, tasksFromTemplate, templateFromTasks, timeAgo, whatsappLink, formatDate, isOverdue, isoDay, sortByDueDate, today, weekDays, weekSpan } from "./utils.ts";
+import { addDays, addMonth, canChangeStatus, canDeleteTask, canEditTask, canSetStatus, changeNotices, clientUpdate, csv, deadlineTone, describeChange, editedFields, filterTasks, hours, NO_FILTER, nextRound, nextStatus, readTags, safeUrl, tasksFromTemplate, templateFromTasks, timeAgo, whatsappLink, formatDate, isOverdue, isoDay, sortByDueDate, today, weekDays, weekSpan } from "./utils.ts";
 
 // Early morning in India is still yesterday in UTC.
 assert.equal(isoDay(new Date(2026, 11, 23, 0, 30)), "2026-12-23");
@@ -22,7 +22,9 @@ assert.deepEqual(span("2026-12-24", "2026-12-23"), { first: 3, last: 4 });
 assert.equal(span("2026-12-01", "2026-12-19"), null);
 assert.equal(span("2026-12-27", "2026-12-28"), null);
 assert.equal(span("", ""), null);
-assert.ok(!deadlineGradient({ assignedDate: "", dueDate: "2026-12-25" }).includes("NaN"));
+for (const [days, status, tone] of [[-1, "ongoing", "late"], [-1, "completed", "finished"], [1, "assigned", "soon"], [2, "assigned", "track"]] as const)
+  assert.equal(deadlineTone({ dueDate: addDays(today(), days), status }), tone);
+assert.equal(deadlineTone({ dueDate: "", status: "assigned" }), "track");
 assert.equal(isOverdue({ dueDate: addDays(today(), -1), status: "ongoing" }), true);
 assert.equal(isOverdue({ dueDate: addDays(today(), -1), status: "completed" }), false);
 assert.equal(isOverdue({ dueDate: today(), status: "assigned" }), false);
@@ -72,9 +74,17 @@ const nameOf = (id: string) => id.toUpperCase();
 assert.equal(describeChange(shared, { status: "ongoing", dueDate: "2026-12-24" }, nameOf), "moved it to Ongoing, set the due date to Dec 24");
 assert.equal(describeChange(shared, { employeeIds: ["emp2"] }, nameOf), "assigned EMP2, removed EMP");
 assert.equal(describeChange(shared, { subtasks: [] }, nameOf), "");
-assert.deepEqual(changeNotices(review, { status: "ongoing" })[0].to, ["emp"]);
-assert.deepEqual(changeNotices(shared, { status: "completed" })[0].to, ["boss"]);
-assert.deepEqual(changeNotices(secret, { status: "completed" }), []);
+assert.deepEqual(changeNotices(review, { status: "ongoing" }, true)[0].to, ["emp"]);
+assert.deepEqual(changeNotices(review, { status: "ongoing" }, false), []); // taking back your own work is not "asked for changes"
+assert.match(changeNotices(review, { status: "completed" }, false)[0].text, /^completed/);
+assert.deepEqual(changeNotices(shared, { status: "completed" }, false)[0].to, ["boss"]);
+// Edit forms: only touched fields are saved, and nobody's newer text is overwritten.
+const opened = { name: "A", phone: "1", access: [] as string[] };
+const colleague = { name: "A", phone: "1", access: ["new row"] };
+assert.deepEqual(editedFields(opened, { name: "A", phone: "2", access: [] }, colleague), { phone: "2" });
+assert.throws(() => editedFields(opened, { name: "A", phone: "1", access: ["other"] }, colleague), /Someone else/);
+assert.deepEqual(editedFields({ tags: undefined as string[] | undefined }, { tags: [] }, { tags: undefined }), {});
+assert.deepEqual(changeNotices(secret, { status: "completed" }, true), []);
 const late = task({ title: "Logo", dueDate: addDays(today(), -1), tags: ["design"] });
 assert.deepEqual(filterTasks([shared, late], { ...NO_FILTER, due: "overdue" }), [late]);
 assert.deepEqual(filterTasks([shared, late], { ...NO_FILTER, text: "DESIGN" }), [late]);

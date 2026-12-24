@@ -63,7 +63,7 @@ service cloud.firestore {
 
       // People may change their own name and phone. Role, access and workspace are the owner's.
       allow update: if signedIn() && text(request.resource.data.name, 100) && textOrEmpty(request.resource.data.get('phone', ''), 30) && (
-        (id == email() && changedOnly(['name', 'phone', 'updatedAt'])) ||
+        (id == email() && resource.data.get('active', true) == true && changedOnly(['name', 'phone', 'updatedAt'])) ||
         (id != email() && isOwner(resource.data.workspaceId) && request.resource.data.role in ['admin', 'employee'] &&
           changedOnly(['name', 'phone', 'designation', 'role', 'active', 'updatedAt']))
       );
@@ -133,6 +133,7 @@ service cloud.firestore {
         function workerChange() {
           return uid() in resource.data.employeeIds &&
             changedOnly(['status', 'subtasks', 'completedAt', 'repeat', 'updatedAt']) &&
+            (!changedAny(['completedAt', 'repeat']) || changedAny(['status'])) &&
             (request.resource.data.get('repeat', '') == '' || !changedAny(['repeat'])) &&
             (resource.data.get('needsApproval', false) == false ||
               (request.resource.data.status != 'completed' && resource.data.status != 'completed'));
@@ -229,7 +230,7 @@ service cloud.firestore {
       // Who did what. Nobody can change or delete a line, not even the owner.
       match /audit/{entry} {
         allow read: if isOwner(ws);
-        allow create: if isMember(ws) && request.resource.data.by == uid() && text(request.resource.data.text, 500) &&
+        allow create: if isManager(ws) && request.resource.data.by == uid() && text(request.resource.data.text, 500) &&
           now(request.resource.data.createdAt) && request.resource.data.keys().hasOnly(['by', 'text', 'createdAt']);
       }
     }

@@ -15,7 +15,11 @@ export function DatePicker({ task, onClose }: { task: Task; onClose: () => void 
     return day > 0 && day <= days ? isoDay(new Date(month.getFullYear(), month.getMonth(), day)) : "";
   });
   const save = (value: string) => {
-    saveTask(task, tab === "start" ? { assignedDate: value } : { dueDate: value });
+    const patch: Partial<Task> = tab === "start" ? { assignedDate: value } : { dueDate: value };
+    const { assignedDate, dueDate } = { ...task, ...patch };
+    if (assignedDate && dueDate && dueDate < assignedDate) Object.assign(patch, { assignedDate: value, dueDate: value }); // never due before it starts
+    if (task.repeat && !assignedDate && !dueDate) patch.repeat = ""; // nothing left to repeat from
+    saveTask(task, patch);
     if (tab === "start" && value) setTab("due");
     else onClose();
   };

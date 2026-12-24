@@ -76,13 +76,11 @@ export function isOverdue(task: Pick<Task, "dueDate" | "status">) {
 export function sortByDueDate(tasks: Task[]) {
   return [...tasks].sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || a.title.localeCompare(b.title));
 }
-export function deadlineGradient(task: Pick<Task, "assignedDate" | "dueDate"> & { status?: TaskStatus }) {
-  if (task.status === "completed") return "#50525b";
-  const start = parseDay(task.assignedDate || task.dueDate).getTime();
-  const due = parseDay(task.dueDate || task.assignedDate).getTime();
-  const progress = Math.min(1, Math.max(0, (parseDay(today()).getTime() - start) / Math.max(1, due - start)));
-  const hue = 120 - progress * 120;
-  return `linear-gradient(90deg, hsl(${hue} 60% 29%), hsl(${Math.max(0, hue - 10)} 62% 25%))`;
+// How a task looks on the calendar: done, late, due by tomorrow, or on track.
+export function deadlineTone(task: Pick<Task, "dueDate" | "status">) {
+  if (task.status === "completed") return "finished";
+  if (isOverdue(task)) return "late";
+  return task.dueDate && task.dueDate <= addDays(today(), 1) ? "soon" : "track";
 }
 
 // What one click on the status circle does.
@@ -225,6 +223,17 @@ export function templateFromTasks(tasks: Task[]): Template["tasks"] {
     .map((task) => ({ title: task.title, description: task.description, days: days(task.dueDate), subtasks: (task.subtasks ?? []).map((item) => item.title) }));
 }
 
+// What an edit form changed since it was opened, so it never puts back old values of fields it did not touch.
+// `live` is the record as it is now: when someone else changed the same field meanwhile, nobody's text is overwritten.
+export function editedFields<T extends object>(before: T, next: Partial<T>, live: T): Partial<T> {
+  const text = (value: unknown) => (!value || (Array.isArray(value) && !value.length) ? "" : JSON.stringify(value));
+  const same = (a: unknown, b: unknown) => text(a) === text(b);
+  const keys = (Object.keys(next) as (keyof T)[]).filter((key) => !same(next[key], before[key]));
+  if (keys.some((key) => !same(live[key], before[key]) && !same(live[key], next[key])))
+    throw new Error("Someone else changed the same field while you were editing. Copy your text, close this and open it again.");
+  return Object.fromEntries(keys.map((key) => [key, next[key]])) as Partial<T>;
+}
+
 // One line for the task's history, or "" when the change is not worth a line.
 export function describeChange(task: Task, patch: Partial<Task>, nameOf: (id: string) => string) {
   const names = (ids: string[]) => ids.map(nameOf).join(", ");
@@ -247,7 +256,7 @@ export function describeChange(task: Task, patch: Partial<Task>, nameOf: (id: st
 }
 
 // Who should hear about a change, and what they read after the sender's name.
-export function changeNotices(task: Task, patch: Partial<Task>): { to: string[]; text: string }[] {
+export function changeNotices(task: Task, patch: Partial<Task>, canApprove: boolean): { to: string[]; text: string }[] {
   if (task.isPrivate) return [];
   const { title } = task;
   const out: { to: string[]; text: string }[] = [];
@@ -255,8 +264,8 @@ export function changeNotices(task: Task, patch: Partial<Task>): { to: string[];
   if (added.length) out.push({ to: added, text: `gave you a task: ${title}` });
   if (patch.status && patch.status !== task.status) {
     if (patch.status === "review") out.push({ to: [task.createdBy], text: `asks you to review ${title}` });
-    else if (task.status === "review" && patch.status === "completed") out.push({ to: [...task.employeeIds, task.createdBy], text: `approved ${title}` });
-    else if (task.status === "review") out.push({ to: task.employeeIds, text: `asked for changes on ${title}` });
+    else if (canApprove && task.status === "review" && patch.status === "completed") out.push({ to: [...task.employeeIds, task.createdBy], text: `approved ${title}` });
+    else if (canApprove && task.status === "review") out.push({ to: task.employeeIds, text: `asked for changes on ${title}` });
     else if (patch.status === "completed") out.push({ to: [task.createdBy], text: `completed ${title}` });
   }
   if (patch.dueDate && patch.dueDate !== task.dueDate) out.push({ to: task.employeeIds, text: `moved the due date of ${title} to ${formatDate(patch.dueDate)}` });

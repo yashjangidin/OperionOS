@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApp } from "./AppContext";
 import type { Task } from "./types";
-import { addDays, deadlineGradient, formatDate, formatMonth, today, weekDays, weekSpan } from "./utils";
+import { addDays, deadlineTone, formatDate, formatMonth, today, weekDays, weekSpan } from "./utils";
 
 export function CalendarBoard({ tasks }: { tasks: Task[] }) {
   const { lookup, openTask } = useApp();
@@ -54,15 +54,13 @@ export function CalendarBoard({ tasks }: { tasks: Task[] }) {
             const names = task.employeeIds.map((personId) => lookup.get(personId)?.name).filter(Boolean).join(", ");
             return (
               <div
-                className="week-task-bar"
+                className={`week-task-bar ${deadlineTone(task)}`}
                 key={task.id}
                 role="button"
                 tabIndex={0}
                 style={{
                   gridRow: index + 1,
                   gridColumn: `${span.first + 1} / ${span.last + 2}`,
-                  background: deadlineGradient(task),
-                  cursor: "pointer",
                 }}
                 title={`${task.title} · ${names || "Unassigned"}`}
                 onClick={() => openTask(task.id)}

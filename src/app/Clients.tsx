@@ -8,7 +8,7 @@ import { TaskTable } from "./TaskTable";
 import type { Client, ClientStatus } from "./types";
 import { Meter, Modal, PageHead, RichEditor, RichText, useSubmit } from "./ui";
 import { useProgress } from "./useProgress";
-import { clientUpdate, field, isOverdue, newId, plural, safeUrl, sortByDueDate } from "./utils";
+import { clientUpdate, editedFields, field, isOverdue, newId, plural, safeUrl, sortByDueDate } from "./utils";
 
 const STATUS: Record<ClientStatus, string> = { onboarding: "Onboarding", active: "Active", paused: "Paused", ended: "Ended" };
 
@@ -214,7 +214,7 @@ function ClientPage({ client }: { client: Client }) {
 const tidy = <T extends Record<string, string>>(rows: T[]) => rows.filter((row) => Object.values(row).some((value) => value.trim()));
 
 export function ClientDialog({ client, onClose, onDone }: DialogProps & { client?: Client }) {
-  const { who, projects } = useApp();
+  const { who, projects, clients } = useApp();
   const [links, setLinks] = useState(client?.links ?? []);
   const [access, setAccess] = useState(client?.access ?? []);
   const [fields, setFields] = useState(client?.fields ?? []);
@@ -235,7 +235,7 @@ export function ClientDialog({ client, onClose, onDone }: DialogProps & { client
       fields: tidy(fields),
       createdAt: client?.createdAt ?? Date.now(),
     };
-    await saveClient(who, next, projects.filter((project) => project.clientId === next.id && project.clientName !== name).map((project) => project.id), !client);
+    await saveClient(who, next, projects.filter((project) => project.clientId === next.id && project.clientName !== name).map((project) => project.id), client && editedFields(client, next, clients.find((item) => item.id === client.id) ?? client));
     onDone(client ? "Client saved." : `${name} added.`);
     go({ page: "client", id: next.id });
   }, "Could not save the client.");

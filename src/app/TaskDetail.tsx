@@ -1,5 +1,5 @@
-import { Link2, Pencil, Trash2, X } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { Check, Link2, Pencil, Trash2, X } from "lucide-react";
+import { useState } from "react";
 import { addComment, addTime, deleteComment, editComment, watchFeed } from "../services/workspace";
 import { useApp } from "./AppContext";
 import { AssigneePicker } from "./AssigneePicker";
@@ -7,27 +7,28 @@ import { DatePicker } from "./DatePicker";
 import { Files } from "./files";
 import type { FeedItem, Repeat, Task, TaskPriority, TaskStatus } from "./types";
 import { Avatar, Loading, RichEditor, RichText, useDialog, useSubmit, useWatch } from "./ui";
-import { canChangeStatus, canDeleteTask, canEditTask, canSetStatus, COLUMNS, field, formatDate, hours, newId, readTags, REPEATS, timeAgo, today } from "./utils";
+import { canChangeStatus, canDeleteTask, canEditTask, canSetStatus, COLUMNS, editedFields, field, formatDate, hours, newId, readTags, REPEATS, timeAgo, today } from "./utils";
 
 export function TaskDetail({ task, onClose }: { task: Task; onClose: () => void }) {
   const { user, workspace, projects, owner, lookup, nameOf, run, saveTask, askDeleteTask } = useApp();
   const [dateOpen, setDateOpen] = useState(false);
   const [assigneesOpen, setAssigneesOpen] = useState(false);
   const [editing, setEditing] = useState(false);
-  const card = useDialog(onClose);
+  const { card, close, backdrop, ask } = useDialog(onClose);
   const canEdit = canEditTask(user, task, workspace.employerId);
   const canWork = canChangeStatus(user, task, workspace.employerId);
   const project = projects.find((item) => item.id === task.projectId);
   const assigned = task.employeeIds.includes(user.id);
   return (
-    <div className="task-detail-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="task-detail-backdrop" {...backdrop}>
       <section className="task-detail-modal" role="dialog" aria-modal="true" aria-label={task.title} ref={card} tabIndex={-1}>
         <div className="task-detail-toolbar">
           <div className="page-actions">
             {task.status === "review" && canEdit ? (
               <>
-                <button className="detail-action" type="button" onClick={() => saveTask(task, { status: "completed" }, "Approved.")}>
-                  ✓ Approve
+                <button className="detail-action good" type="button" onClick={() => saveTask(task, { status: "completed" }, "Approved.")}>
+                  <Check size={16} />
+                  Approve
                 </button>
                 <button className="detail-action" type="button" onClick={() => saveTask(task, { status: "ongoing" }, "Sent back. Add a comment to say what to change.")}>
                   Ask for changes
@@ -35,15 +36,16 @@ export function TaskDetail({ task, onClose }: { task: Task; onClose: () => void 
               </>
             ) : task.status !== "completed" && canWork ? (
               <button
-                className="detail-action"
+                className="detail-action good"
                 type="button"
                 disabled={task.status === "review"}
                 onClick={() => saveTask(task, { status: canSetStatus(user, task, workspace.employerId, "completed") ? "completed" : "review" })}
               >
-                ✓ {task.status === "review" ? "Waiting for approval" : canSetStatus(user, task, workspace.employerId, "completed") ? "Mark complete" : "Send for approval"}
+                <Check size={16} />
+                {task.status === "review" ? "Waiting for approval" : canSetStatus(user, task, workspace.employerId, "completed") ? "Mark complete" : "Send for approval"}
               </button>
             ) : (
-              <span className="muted">{task.status === "completed" ? "✓ Completed" : ""}</span>
+              <span className={task.status === "completed" ? "chip good" : "muted"}>{task.status === "completed" ? "Completed" : ""}</span>
             )}
           </div>
           <div className="page-actions">
@@ -55,7 +57,7 @@ export function TaskDetail({ task, onClose }: { task: Task; onClose: () => void 
                 <Trash2 size={17} />
               </button>
             )}
-            <button className="icon-button" type="button" onClick={onClose} aria-label="Close">
+            <button className="icon-button" type="button" onClick={close} aria-label="Close">
               <X size={18} />
             </button>
           </div>
@@ -115,7 +117,7 @@ export function TaskDetail({ task, onClose }: { task: Task; onClose: () => void 
             </div>
             <label>
               Repeat
-              <select value={task.repeat ?? ""} disabled={!canEdit} onChange={(event) => saveTask(task, { repeat: event.target.value as Repeat })}>
+              <select value={task.repeat ?? ""} disabled={!canEdit || !(task.dueDate || task.assignedDate)} title={task.dueDate || task.assignedDate ? undefined : "Set a date first"} onChange={(event) => saveTask(task, { repeat: event.target.value as Repeat })}>
                 {REPEATS.map((option) => (
                   <option value={option.value} key={option.value}>
                     {option.label}
@@ -188,31 +190,33 @@ export function TaskDetail({ task, onClose }: { task: Task; onClose: () => void 
           {assigned && !task.isPrivate && <LogTime task={task} />}
           <Feed task={task} />
         </div>
+        {ask}
       </section>
     </div>
   );
 }
 
 function EditForm({ task, onDone }: { task: Task; onDone: () => void }) {
-  const { saveTask } = useApp();
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  const { writeTask } = useApp();
+  const [before] = useState(task); // as it was when editing began
+  const { busy, error, onSubmit } = useSubmit(async (form) => {
     const title = field(form, "title");
-    if (!title) return;
-    saveTask(task, { title, description: field(form, "description"), tags: readTags(field(form, "tags")) }, "Task saved.");
+    if (!title) throw new Error("Add a task name.");
+    const change = editedFields(before, { title, description: field(form, "description"), tags: readTags(field(form, "tags")) }, task);
+    if (Object.keys(change).length) await writeTask(task, change);
     onDone();
-  };
+  }, "Could not save the task.");
   return (
-    <form className="stack" onSubmit={submit}>
+    <form className="stack" onSubmit={onSubmit}>
       <input name="title" aria-label="Task name" defaultValue={task.title} maxLength={200} required />
       <RichEditor name="description" defaultValue={task.description} placeholder="Description" maxLength={10000} rows={7} />
       <input name="tags" aria-label="Tags, separated by commas" placeholder="Tags, separated by commas" defaultValue={(task.tags ?? []).join(", ")} maxLength={300} />
+      {error}
       <div className="confirm-actions">
         <button className="secondary-button" type="button" onClick={onDone}>
           Cancel
         </button>
-        <button className="primary-button" type="submit">
+        <button className="primary-button" type="submit" disabled={busy}>
           Save
         </button>
       </div>
@@ -299,6 +303,30 @@ function LogTime({ task }: { task: Task }) {
   );
 }
 
+function CommentForm({ item, taskId, onDone }: { item: FeedItem; taskId: string; onDone: () => void }) {
+  const { who } = useApp();
+  const { busy, error, onSubmit } = useSubmit(async (form) => {
+    const text = field(form, "text");
+    if (!text) throw new Error("Write something, or delete the comment.");
+    await editComment(who, taskId, item.id, text);
+    onDone();
+  }, "Could not save the comment.");
+  return (
+    <form className="stack" onSubmit={onSubmit}>
+      <textarea name="text" aria-label="Edit comment" defaultValue={item.text} rows={3} maxLength={5000} required />
+      {error}
+      <div className="page-actions">
+        <button className="secondary-button" type="submit" disabled={busy}>
+          Save
+        </button>
+        <button className="link-button" type="button" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function Feed({ task }: { task: Task }) {
   const { user, who, owner, lookup, nameOf, run, confirm } = useApp();
   const { data: items, error: loadError } = useWatch<FeedItem[]>((onData, onError) => watchFeed(who.ws, task.id, onData, onError), task.id);
@@ -334,25 +362,7 @@ function Feed({ task }: { task: Task }) {
                 <div>
                   <strong>{nameOf(item.by)}</strong> <small>{`${timeAgo(item.createdAt)}${item.edited ? ", edited" : ""}`}</small>
                   {editingId === item.id ? (
-                    <form
-                      className="stack"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const text = field(new FormData(event.currentTarget), "text");
-                        if (text) run(editComment(who, task.id, item.id, text));
-                        setEditingId("");
-                      }}
-                    >
-                      <textarea name="text" aria-label="Edit comment" defaultValue={item.text} rows={3} maxLength={5000} required />
-                      <div className="page-actions">
-                        <button className="secondary-button" type="submit">
-                          Save
-                        </button>
-                        <button className="link-button" type="button" onClick={() => setEditingId("")}>
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
+                    <CommentForm item={item} taskId={task.id} onDone={() => setEditingId("")} />
                   ) : (
                     <RichText text={item.text} />
                   )}

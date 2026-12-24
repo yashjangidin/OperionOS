@@ -1,4 +1,4 @@
-import { GripVertical, LayoutGrid, Plus } from "lucide-react";
+import { GripVertical, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { saveTemplate, updateProject } from "../services/workspace";
 import { useApp } from "./AppContext";
@@ -7,7 +7,7 @@ import { Files } from "./files";
 import { routeHash } from "./route";
 import { droppedTask, type TaskGroup, TaskTable, useTaskFilter } from "./TaskTable";
 import type { Project, Task, TaskStatus } from "./types";
-import { Avatar, Meter, Modal, RichText } from "./ui";
+import { Avatar, Meter, Modal, ProjectDot, RichText, useSubmit } from "./ui";
 import { useProgress } from "./useProgress";
 import { canChangeStatus, canSetStatus, COLUMNS, field, formatDate, isOverdue, newId, plural, templateFromTasks } from "./utils";
 
@@ -53,9 +53,7 @@ export function ProjectView({ project, tab: wanted }: { project: Project; tab: s
   return (
     <>
       <div className="project-top">
-        <span className="project-dot large" style={{ background: project.color }}>
-          <LayoutGrid size={20} />
-        </span>
+        <ProjectDot project={project} size="large" />
         <div>
           <h2>{project.name}</h2>
           <p className="muted">
@@ -178,24 +176,29 @@ function ProjectList({ project, tasks, groupBy, filtering }: { project: Project;
       )}
       {adding && (
         <Modal title="Add section" onClose={() => setAdding(false)}>
-          <form
-            className="stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const name = field(new FormData(event.currentTarget), "sectionName");
-              if (!name) return;
-              saveSections(project, [...project.sections, { id: newId(), name }]);
-              setAdding(false);
-            }}
-          >
-            <input name="sectionName" placeholder="Section name" aria-label="Section name" maxLength={80} required />
-            <button className="primary-button" type="submit" disabled={project.sections.length >= 50}>
-              Add section
-            </button>
-          </form>
+          <SectionForm project={project} onDone={() => setAdding(false)} />
         </Modal>
       )}
     </section>
+  );
+}
+
+function SectionForm({ project, onDone }: { project: Project; onDone: () => void }) {
+  const { who } = useApp();
+  const { busy, error, onSubmit } = useSubmit(async (form) => {
+    const name = field(form, "sectionName");
+    if (!name) throw new Error("Add a name.");
+    await updateProject(who, project.id, { sections: [...project.sections, { id: newId(), name }] });
+    onDone();
+  }, "Could not add the section.");
+  return (
+    <form className="stack" onSubmit={onSubmit}>
+      <input name="sectionName" placeholder="Section name" aria-label="Section name" maxLength={80} required />
+      {error}
+      <button className="primary-button" type="submit" disabled={busy || project.sections.length >= 50}>
+        Add section
+      </button>
+    </form>
   );
 }
 
@@ -208,7 +211,7 @@ function TaskColumns({ tasks }: { tasks: Task[] }) {
         const items = tasks.filter((task) => task.status === status);
         return (
           <section
-            className={`board-column ${over === status ? "over" : ""}`}
+            className={`board-column ${status} ${over === status ? "over" : ""}`}
             key={status}
             aria-label={title}
             onDragOver={(event) => {

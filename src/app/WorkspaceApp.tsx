@@ -1,5 +1,5 @@
-import { CheckCircle2, LayoutGrid, Menu, Plus, Search } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Building2, CheckCircle2, FolderKanban, Lock, Menu, Moon, Plus, Search, Sun, X } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { signInWithEmail, signOutFirebase, signUpWithEmail } from "../services/firebaseAuth";
 import { createWorkspace, deleteProject, deleteTask, updateProject, updateTask, watchTask, type Who } from "../services/workspace";
 import { AppProvider, type AppValue, type Dialog } from "./AppContext";
@@ -7,13 +7,14 @@ import { AuthScreen } from "./AuthScreen";
 import { InviteDialog, MessageDialog, ProjectDialog, SearchDialog, TaskDialog } from "./Dialogs";
 import { Home, Inbox, MyTasks, Projects, Team } from "./Home";
 import { ProjectView } from "./ProjectView";
-import { go, replaceRoute, type Route, useRoute } from "./route";
+import { go, goOver, leaveOver, type Route, useRoute } from "./route";
 import { Sidebar } from "./Sidebar";
 import { TaskDetail } from "./TaskDetail";
 import type { Task } from "./types";
-import { ErrorBoundary, Loading, Modal, useWatch } from "./ui";
+import { isDark, toggleTheme } from "./theme";
+import { ErrorBoundary, Loading, Logo, Modal, useWatch } from "./ui";
 import { type SessionData, useSession } from "./useSession";
-import { changeNotices, describeChange, errorText, field, nextRound } from "./utils";
+import { canEditTask, changeNotices, describeChange, errorText, field, nextRound } from "./utils";
 
 // Loaded when first opened, so the first screen stays fast.
 const Clients = lazy(() => import("./Clients"));
@@ -71,7 +72,7 @@ function Session() {
   return (
     <main className="auth-shell">
       <section className="auth-card auth-loading">
-        <p className="eyebrow">Operion OS</p>
+        <Logo size={52} />
         <h1>{problem ? "Could not open your workspace" : "Loading your workspace..."}</h1>
         {problem && (
           <>
@@ -167,9 +168,14 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
     setMessage(text);
   };
   const close = () => setDialog(null);
-  const openTask = (task: string) => go({ ...route, task });
-  const closeTask = () => replaceRoute({ ...route, task: "" });
+  const openTask = (task: string) => goOver({ ...route, task });
+  const closeTask = () => leaveOver({ ...route, task: "" });
 
+  const writeTask = async (task: Task, patch: Partial<Task>) => {
+    const change = patch.status ? { ...patch, completedAt: patch.status === "completed" ? Date.now() : 0 } : patch;
+    const next = patch.status === "completed" && task.status !== "completed" ? nextRound(task) : null;
+    await updateTask(who, task.id, change, { event: describeChange(task, patch, nameOf), notices: changeNotices(task, patch, canEditTask(user, task, workspace.employerId)), next });
+  };
   const app: AppValue = {
     ...data,
     who,
@@ -182,11 +188,8 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
     openTask,
     run,
     confirm,
-    saveTask: (task, patch, done) => {
-      const change = patch.status ? { ...patch, completedAt: patch.status === "completed" ? Date.now() : 0 } : patch;
-      const next = patch.status === "completed" && task.status !== "completed" ? nextRound(task) : null;
-      run(updateTask(who, task.id, change, { event: describeChange(task, patch, nameOf), notices: changeNotices(task, patch), next }), done);
-    },
+    writeTask,
+    saveTask: (task, patch, done) => run(writeTask(task, patch), done),
     askDeleteTask: (task) =>
       confirm("Delete task", `Delete ${task.title}, with its comments and files? This cannot be undone.`, () => {
         if (route.task === task.id) closeTask();
@@ -224,6 +227,7 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
               <span>Search</span>
               <kbd>Ctrl K</kbd>
             </button>
+            <ThemeButton />
             <div className="create-wrap">
               <button className="create-button" type="button" aria-expanded={createOpen} onClick={() => setCreateOpen((value) => !value)}>
                 <Plus size={17} />
@@ -232,21 +236,21 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
               {createOpen && (
                 <div className="create-menu">
                   <button type="button" onClick={() => open({ kind: "task", projectId: route.page === "project" ? route.id : undefined })}>
-                    <CheckCircle2 size={17} />
-                    Task
+                    {manager ? <CheckCircle2 size={17} /> : <Lock size={17} />}
+                    {manager ? "Task" : "Private task"}
                   </button>
                   {manager && (
                     <>
                       <button type="button" onClick={() => open({ kind: "task", projectId: null })}>
-                        <CheckCircle2 size={17} />
+                        <Lock size={17} />
                         Private task
                       </button>
                       <button type="button" onClick={() => open({ kind: "project" })}>
-                        <LayoutGrid size={17} />
+                        <FolderKanban size={17} />
                         Project
                       </button>
                       <button type="button" onClick={() => open({ kind: "client" })}>
-                        <LayoutGrid size={17} />
+                        <Building2 size={17} />
                         Client
                       </button>
                     </>
@@ -256,20 +260,34 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
             </div>
           </header>
           {!online && <div className="banner error">You are offline. Keep this page open; changes are saved when the connection is back.</div>}
-          {(error || syncError) && (
+          {syncError && (
             <div className="banner error" role="alert">
-              {error || syncError}
+              {syncError}
             </div>
           )}
           <Suspense fallback={<Loading error="" />}>
             {/* One broken page keeps the menu usable; opening another page starts fresh. */}
             <ErrorBoundary key={route.page}>
-              <PageBody route={route} data={data} manager={manager} />
+              <div className="page" key={route.id}>
+                <PageBody route={route} data={data} manager={manager} />
+              </div>
             </ErrorBoundary>
           </Suspense>
         </main>
-        <div className="toast" role="status">
-          {message && <span>{message}</span>}
+        {/* Above every window, so a failed save is never hidden behind one. */}
+        <div className="toast">
+          {error ? (
+            <span className="bad" role="alert">
+              {error}
+              <button type="button" aria-label="Close message" onClick={() => setError("")}>
+                <X size={17} />
+              </button>
+            </span>
+          ) : (
+            <span role="status" hidden={!message}>
+              {message}
+            </span>
+          )}
         </div>
         {route.task && <OpenTask taskId={route.task} key={route.task} tasks={data.tasks} ws={who.ws} onClose={closeTask} />}
         <Suspense fallback={null}>
@@ -342,20 +360,34 @@ function PageBody({ route, data, manager }: { route: Route; data: SessionData; m
   return <Home />;
 }
 
-// Links can point to an old completed task that is not in the loaded list, so that one is fetched by itself.
+// The task window. A task that is not in the loaded lists (an old completed one from a link, or one just moving between
+// the open and completed lists) is watched by itself; the window stays open meanwhile, with what is typed in it.
 function OpenTask({ taskId, tasks, ws, onClose }: { taskId: string; tasks: Task[]; ws: string; onClose: () => void }) {
   const loaded = tasks.find((task) => task.id === taskId);
-  return loaded ? <TaskDetail task={loaded} onClose={onClose} /> : <FetchedTask taskId={taskId} ws={ws} onClose={onClose} />;
-}
-function FetchedTask({ taskId, ws, onClose }: { taskId: string; ws: string; onClose: () => void }) {
-  const { data, error } = useWatch<{ task: Task | null }>((onData, onError) => watchTask(ws, taskId, (task) => onData({ task }), onError), taskId);
+  const { data, error } = useWatch<{ task: Task | null }>(
+    (onData, onError) => (loaded ? () => undefined : watchTask(ws, taskId, (task) => onData({ task }), onError)),
+    `${taskId}/${Boolean(loaded)}`,
+  );
+  const last = useRef<Task | null>(null);
+  const task = loaded ?? data?.task ?? last.current;
+  last.current = task;
   // A refusal wins over a copy still in memory, e.g. when the task was just given to someone else.
-  if (data?.task && !error) return <TaskDetail task={data.task} onClose={onClose} />;
-  if (!data && !error) return null;
+  if (!loaded && (error || (data && !data.task)))
+    return (
+      <Modal title="Task not available" onClose={onClose}>
+        <p className="confirm-message">It was deleted, or it is not shared with you.</p>
+      </Modal>
+    );
+  return task && <TaskDetail task={task} onClose={onClose} />;
+}
+
+function ThemeButton() {
+  const [dark, setDark] = useState(isDark);
+  const label = dark ? "Use light theme" : "Use dark theme";
   return (
-    <Modal title="Task not available" onClose={onClose}>
-      <p className="confirm-message">It was deleted, or it is not shared with you.</p>
-    </Modal>
+    <button className="icon-button" type="button" aria-label={label} title={label} onClick={() => setDark(toggleTheme())}>
+      {dark ? <Sun size={18} /> : <Moon size={18} />}
+    </button>
   );
 }
 
