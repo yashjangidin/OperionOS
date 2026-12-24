@@ -1,9 +1,10 @@
 // Notifications of the computer itself. They come while OperionOS is open in a tab or its own window, also behind other
 // programs. shortcut: nothing arrives when it is fully closed; that needs a push server.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { DIRECT } from "./chats";
 import { fresh, type Nudge, sumUp } from "./nudge";
 import { parseRoute, routeHash } from "./route";
-import type { Notice } from "./types";
+import type { Channel, Notice } from "./types";
 import { isoDay, plural } from "./utils";
 
 const OFF = "operion-alerts-off";
@@ -114,4 +115,22 @@ export function useDesktopAlerts(userId: string, list: Nudge[], notices: Notice[
     if (mail.length <= 2) for (const item of mail) void tell(nameOf(item.from), item.text, `notice/${item.id}`, item.taskId ? routeHash({ page: "inbox", task: item.taskId }) : "#/inbox");
     else void tell(plural(mail.length, "new message"), mail.slice(0, 3).map((item) => `${nameOf(item.from)} ${item.text}`).join("\n"), "messages", "#/inbox");
   });
+}
+
+// New chat messages, except in the chat that is on screen. They make no line in the inbox; the chat itself keeps the count.
+export function useChatAlerts(userId: string, channels: Channel[], nameOf: (id: string) => string) {
+  const on = useAlertState() === "on";
+  const counts = useRef<Map<string, number> | null>(null);
+  useEffect(() => {
+    const before = counts.current;
+    counts.current = new Map(channels.map((channel) => [channel.id, channel.count ?? 0]));
+    if (!on || !before) return;
+    for (const channel of channels) {
+      const hash = routeHash({ page: "chat", id: channel.id });
+      const looking = document.visibilityState === "visible" && document.hasFocus() && window.location.hash === hash;
+      if (looking || channel.lastBy === userId || !channel.memberIds.includes(userId) || (channel.count ?? 0) <= (before.get(channel.id) ?? 0)) continue;
+      const from = nameOf(channel.lastBy);
+      void tell(channel.name === DIRECT ? from : channel.name, channel.name === DIRECT ? (channel.lastText ?? "") : `${from}: ${channel.lastText ?? ""}`, `chat/${channel.id}`, hash);
+    }
+  }, [channels, on, userId, nameOf]);
 }

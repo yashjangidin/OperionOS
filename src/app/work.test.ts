@@ -1,10 +1,11 @@
 // npm test
 import assert from "node:assert/strict";
+import { dayName, lastRead, length, preview, readersOf, unreadIn } from "./chats.ts";
 import { marks, search, taskWords } from "./find.ts";
 import { suggest, sumDay } from "./plan.ts";
 import { doneToday, fresh, nudges, sumUp, uninformed } from "./nudge.ts";
 import { readDate, readLine } from "./quick.ts";
-import type { Automation, Client, Day, Field, Member, Project, Task } from "./types.ts";
+import type { Automation, Channel, Client, Day, Field, Member, Project, Task } from "./types.ts";
 import { addDays, addMonth, canDeleteTask, canEditTask, firstName, nextDay, nextRound, today } from "./utils.ts";
 import { automationPatch, columnsFor, criticalPath, descendants, fieldNumber, fieldText, filterTasks, formula, goalProgress, groupTasks, importRows, makesLoop, matching, nest, NO_FILTER, openBlockers, orderBefore, parseCsv, pushedDates, readDay, sortTasks, stageOf, timeInStages } from "./work.ts";
 
@@ -213,4 +214,24 @@ assert.equal(firstName("Asha Rao"), "Asha");
   assert.deepEqual(ids("zzz"), []);
   assert.deepEqual(marks("Diwali budget", "bud"), [{ text: "Diwali ", hit: false }, { text: "bud", hit: true }, { text: "get", hit: false }]);
 }
+// Chat: what is unread and who has read it
+const chat = (extra: Partial<Channel> = {}): Channel => ({ id: "c", name: "G", open: false, memberIds: ["me", "you", "she"], by: "me", lastAt: 100, lastBy: "you", createdAt: 1, ...extra });
+assert.equal(unreadIn(chat(), "me", 50), 1); // from before chats were counted
+assert.equal(unreadIn(chat(), "me", 100), 0);
+assert.equal(unreadIn(chat({ count: 3 }), "me", 50), 3);
+assert.equal(unreadIn(chat({ count: 0 }), "me"), 0); // nobody wrote yet
+assert.equal(unreadIn(chat({ count: 7, read: { me: { at: 90, n: 5 } } }), "me"), 2);
+assert.equal(unreadIn(chat({ count: 4, read: { me: { at: 90, n: 5 } } }), "me"), 0);
+assert.deepEqual(readersOf(chat({ read: { you: { at: 100, n: 1 }, she: { at: 99, n: 1 } } }), { id: "m", text: "x", by: "me", createdAt: 100 }, ["me", "you", "she"]), ["you"]);
+assert.equal(lastRead(chat({ count: 2, read: { you: { at: 1, n: 2 } } }), ["you"]), true);
+assert.equal(lastRead(chat({ count: 2, read: { you: { at: 1, n: 2 } } }), ["you", "she"]), false);
+assert.equal(lastRead(chat({ count: 2 }), []), false);
+assert.equal(preview({ text: "**Logo** is\nready" }), "Logo is ready");
+assert.equal(preview({ text: "", media: { id: "f", kind: "image" } }), "📷 Photo");
+assert.equal(preview({ text: "", media: { id: "f", kind: "audio" } }), "🎤 Voice message");
+const noon = new Date(2026, 11, 24, 12).getTime();
+assert.equal(dayName(noon - 3_600_000, noon), "Today");
+assert.equal(dayName(noon - 86_400_000, noon), "Yesterday");
+assert.equal(length(65), "1:05");
+
 console.log("ALL PASSED");

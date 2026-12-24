@@ -359,25 +359,48 @@ service cloud.firestore {
         function inChannel(c) {
           return c.open == true || uid() in c.memberIds;
         }
+        function room() {
+          return get(/databases/$(database)/documents/operionWorkspaces/$(ws)/channels/$(channel)).data;
+        }
+        // Everyone moves only their own reading mark.
+        function ownMark() {
+          return request.resource.data.get('read', {}).diff(resource.data.get('read', {})).affectedKeys().hasOnly([uid()]) &&
+            request.resource.data.get('read', {}).get(uid(), {'at': 0, 'n': 0}).at is number &&
+            request.resource.data.get('read', {}).get(uid(), {'at': 0, 'n': 0}).n is number;
+        }
         allow read: if isMember(ws) && inChannel(resource.data);
         allow create: if isMember(ws) && request.resource.data.by == uid() && text(request.resource.data.name, 80) && request.resource.data.open is bool &&
           request.resource.data.memberIds is list && request.resource.data.memberIds.size() <= 100 && uid() in request.resource.data.memberIds;
         allow update: if isMember(ws) && inChannel(resource.data) && (
-          (changedOnly(['lastAt', 'lastBy']) && request.resource.data.lastAt is number && request.resource.data.lastBy == uid()) ||
+          (changedOnly(['lastAt', 'lastBy', 'lastText', 'count', 'read']) && request.resource.data.lastAt is number && request.resource.data.lastBy == uid() &&
+            textOrEmpty(request.resource.data.get('lastText', ''), 200) && request.resource.data.get('count', 0) - resource.data.get('count', 0) in [0, 1] && ownMark()) ||
+          (changedOnly(['read']) && ownMark()) ||
+          (changedOnly(['lastText']) && textOrEmpty(request.resource.data.lastText, 200) && (resource.data.lastBy == uid() || resource.data.by == uid() || isOwner(ws))) ||
           (changedOnly(['name', 'memberIds', 'updatedAt']) && text(request.resource.data.name, 80) && request.resource.data.memberIds is list));
         allow delete: if isMember(ws) && inChannel(resource.data) && (resource.data.by == uid() || isOwner(ws));
 
         match /messages/{message} {
-          function parent() {
-            return get(/databases/$(database)/documents/operionWorkspaces/$(ws)/channels/$(channel)).data;
+          function validMedia(m) {
+            return text(m.id, 40) && m.kind in ['image', 'audio'] && m.keys().hasOnly(['id', 'kind', 'w', 'h', 'seconds']) &&
+              m.get('w', 0) is number && m.get('h', 0) is number && m.get('seconds', 0) is number;
           }
-          allow read: if isMember(ws) && inChannel(parent());
-          allow create: if isMember(ws) && inChannel(parent()) && request.resource.data.by == uid() && text(request.resource.data.text, 5000) &&
-            now(request.resource.data.createdAt) && request.resource.data.keys().hasOnly(['text', 'by', 'createdAt', 'replyTo']);
-          allow update: if isMember(ws) && inChannel(parent()) && (
+          allow read: if isMember(ws) && inChannel(room());
+          allow create: if isMember(ws) && inChannel(room()) && request.resource.data.by == uid() && now(request.resource.data.createdAt) &&
+            ('media' in request.resource.data ? textOrEmpty(request.resource.data.text, 5000) && validMedia(request.resource.data.media) : text(request.resource.data.text, 5000)) &&
+            request.resource.data.keys().hasOnly(['text', 'by', 'createdAt', 'replyTo', 'media']);
+          allow update: if isMember(ws) && inChannel(room()) && (
             (resource.data.by == uid() && changedOnly(['text', 'edited']) && text(request.resource.data.text, 5000) && request.resource.data.edited == true) ||
             (changedOnly(['reactions']) && request.resource.data.reactions is map && request.resource.data.reactions.size() <= 20));
-          allow delete: if isMember(ws) && inChannel(parent()) && (resource.data.by == uid() || parent().by == uid() || isOwner(ws));
+          allow delete: if isMember(ws) && inChannel(room()) && (resource.data.by == uid() || room().by == uid() || isOwner(ws));
+        }
+        // Photos and voice messages. After 90 days anyone in the chat may clear them, so the storage stays small.
+        match /files/{file} {
+          allow read: if isMember(ws) && inChannel(room());
+          allow create: if isMember(ws) && inChannel(room()) && request.resource.data.by == uid() && now(request.resource.data.createdAt) &&
+            text(request.resource.data.url, 400000) && request.resource.data.url[0:11] in ['data:image/', 'data:audio/'] &&
+            request.resource.data.keys().hasOnly(['url', 'by', 'createdAt']);
+          allow delete: if isMember(ws) && inChannel(room()) && (resource == null || resource.data.by == uid() || room().by == uid() || isOwner(ws) ||
+            resource.data.createdAt < request.time - duration.value(90, 'd'));
         }
       }
 

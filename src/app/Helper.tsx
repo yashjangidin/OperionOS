@@ -2,7 +2,7 @@
 import { Bell, BellOff, Clock3, X } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { deleteItem, notify, switchTimer } from "../services/workspace";
-import { turnAlerts, useAlertState, useDesktopAlerts } from "./alerts";
+import { turnAlerts, useAlertState, useChatAlerts, useDesktopAlerts } from "./alerts";
 import { useApp } from "./AppContext";
 import { doneToday, type Nudge, sumUp } from "./nudge";
 import { go, routeHash } from "./route";
@@ -159,11 +159,12 @@ const LEVELS = [
 let greeted = false; // once per visit
 
 export function Helper({ now }: { now: number }) {
-  const { user, tasks, notices, nudges, putOff, showPutOff, nameOf } = useApp();
+  const { user, tasks, notices, channels, nudges, putOff, showPutOff, nameOf } = useApp();
   const [open, setOpen] = useState(false);
   const [bubble, setBubble] = useState<{ text: string; cheer?: boolean } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useDesktopAlerts(user.id, nudges, notices, nameOf, now);
+  useChatAlerts(user.id, channels, nameOf);
 
   const urgent = nudges.filter((item) => item.level === 3).length;
   const today = nudges.filter((item) => item.level === 2).length;

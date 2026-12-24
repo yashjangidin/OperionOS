@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { signOutFirebase } from "../services/firebaseAuth";
 import { savePrefs } from "../services/workspace";
 import { useApp } from "./AppContext";
+import { unreadIn } from "./chats";
 import { type Page, type Route, routeHash } from "./route";
 import type { Project } from "./types";
 import { Avatar, Logo, ProjectDot } from "./ui";
@@ -48,13 +49,13 @@ export function Sidebar({ route, unread, onHide, onLeave }: { route: Route; unre
     if (id === "more") setMore(!moreOpen);
     if (id !== "more" || closed.includes(id) === moreOpen) toggle(id); // for "more", saved means open
   };
-  const newChat = channels.some((channel) => channel.lastBy !== user.id && channel.lastAt > (prefs.readAt?.[channel.id] ?? 0) && channel.memberIds.includes(user.id));
+  const newChat = channels.filter((channel) => channel.memberIds.includes(user.id)).reduce((sum, channel) => sum + unreadIn(channel, user.id, prefs.readAt?.[channel.id]), 0);
   const link = ({ page, label, Icon }: Link) => (
     <a className={`sidebar-nav-item ${active === page ? "active" : ""}`} href={routeHash({ page })} aria-current={active === page ? "page" : undefined} key={page}>
       <Icon size={18} />
       {label}
       {page === "inbox" && unread > 0 && <span className="nav-badge">{unread}</span>}
-      {page === "chat" && newChat && <span className="nav-badge">new</span>}
+      {page === "chat" && newChat > 0 && <span className="nav-badge">{newChat > 99 ? "99+" : newChat}</span>}
     </a>
   );
   const projectLink = (project: Project) => (

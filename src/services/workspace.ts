@@ -7,6 +7,7 @@ import {
   getCountFromServer,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   orderBy,
@@ -24,7 +25,8 @@ import {
   type QueryConstraint,
   type WriteBatch,
 } from "firebase/firestore";
-import type { Article, AuditEntry, BoardItem, Channel, Client, Day, FeedItem, Member, Message, Notice, Prefs, Project, Role, StoredFile, Task, Template, TimeEntry, Timer, Workspace } from "../app/types";
+import type { Article, AuditEntry, BoardItem, Channel, Client, Day, FeedItem, Media, Member, Message, Notice, Prefs, Project, Role, StoredFile, Task, Template, TimeEntry, Timer, Workspace } from "../app/types";
+import { KEEP_DAYS, preview } from "../app/chats";
 import { plainText } from "../app/richText";
 import { COLORS, isoDay, newId, today } from "../app/utils";
 import { db } from "./firebaseAuth";
@@ -180,18 +182,37 @@ export const watchChannels = (who: Who, onData: (channels: Channel[]) => void, o
   watchBoth<Channel>(query(list(who.ws, "channels"), where("open", "==", true)), query(list(who.ws, "channels"), where("memberIds", "array-contains", who.id)), onData, onError);
 export const watchMessages = (ws: string, channelId: string, count: number, onData: (items: Message[]) => void, onError: Fail) =>
   watchList<Message>(query(list(ws, "channels", channelId, "messages"), orderBy("createdAt", "desc"), limit(count)), (rows) => onData(rows.reverse()), onError);
-export async function sendMessage(who: Who, channel: Channel, text: string, mentioned: string[], replyTo = "") {
+// `seen` = the time of the newest message on the sender's screen; `file` = the photo or sound of `media`, as a data address.
+export async function sendMessage(who: Who, channel: Channel, text: string, mentioned: string[], seen: number, replyTo = "", media?: Media, file = "") {
   const batch = writeBatch(db!);
-  batch.set(doc(list(who.ws, "channels", channel.id, "messages"), newId()), { text, by: who.id, createdAt: serverTimestamp(), ...(replyTo ? { replyTo } : {}) });
-  batch.update(doc(list(who.ws, "channels"), channel.id), { lastAt: Date.now(), lastBy: who.id });
+  batch.set(doc(list(who.ws, "channels", channel.id, "messages"), newId()), { text, by: who.id, createdAt: serverTimestamp(), ...(replyTo ? { replyTo } : {}), ...(media ? { media } : {}) });
+  if (media) batch.set(chatFile(who, channel.id, media.id), { url: file, by: who.id, createdAt: serverTimestamp() });
+  batch.update(doc(list(who.ws, "channels"), channel.id), {
+    lastAt: Date.now(),
+    lastBy: who.id,
+    lastText: preview({ text, media }),
+    count: increment(1),
+    [`read.${who.id}`]: { at: seen, n: (channel.count ?? 0) + 1 },
+  });
   addNotices(batch, who, mentioned, "", `mentioned you in ${channel.name}: ${plainText(text)}`);
   await batch.commit();
+  // Storage grows only here, so old photos and sounds leave here too. A few at a time: finding them also loads them.
+  if (media) {
+    const old = query(list(who.ws, "channels", channel.id, "files"), where("createdAt", "<", new Date(Date.now() - (KEEP_DAYS + 1) * 86_400_000)), limit(3));
+    getDocs(old).then((found) => deleteAll(found.docs.map((item) => item.ref))).catch((reason: unknown) => console.warn("Old chat files stay until the next one is sent.", reason));
+  }
 }
+const chatFile = (who: Who, channelId: string, id: string) => doc(list(who.ws, "channels", channelId, "files"), id);
+// null = removed after its time.
+export const loadChatFile = async (who: Who, channelId: string, id: string) => ((await getDoc(chatFile(who, channelId, id))).data()?.url as string | undefined) ?? null;
+export const markChatRead = (who: Who, channel: Channel, at: number) => updateDoc(doc(list(who.ws, "channels"), channel.id), { [`read.${who.id}`]: { at, n: channel.count ?? 0 } });
+export const setLastText = (who: Who, channelId: string, lastText: string) => updateDoc(doc(list(who.ws, "channels"), channelId), { lastText });
 const messageRef = (who: Who, channelId: string, id: string) => doc(list(who.ws, "channels", channelId, "messages"), id);
 export const changeMessage = (who: Who, channelId: string, id: string, patch: Partial<Pick<Message, "text" | "edited" | "reactions">>) => updateDoc(messageRef(who, channelId, id), patch);
-export const deleteMessage = (who: Who, channelId: string, id: string) => deleteAll([messageRef(who, channelId, id)]);
+export const deleteMessage = (who: Who, channelId: string, { id, media }: Message) => deleteAll([messageRef(who, channelId, id), ...(media ? [chatFile(who, channelId, media.id)] : [])]);
 export async function deleteChannel(who: Who, channelId: string) {
-  await deleteAll((await getDocs(list(who.ws, "channels", channelId, "messages"))).docs.map((item) => item.ref));
+  const messages = (await getDocs(list(who.ws, "channels", channelId, "messages"))).docs;
+  await deleteAll(messages.flatMap((item) => [item.ref, ...(item.data().media ? [chatFile(who, channelId, item.data().media.id)] : [])]));
   await deleteItem(who, "channels", channelId);
 }
 

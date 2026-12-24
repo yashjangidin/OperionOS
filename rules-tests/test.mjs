@@ -2,7 +2,7 @@
 //   npm run test:rules
 import { deleteApp, initializeApp } from "firebase/app";
 import {
-  collection, connectFirestoreEmulator, deleteDoc, getCountFromServer, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch,
+  collection, connectFirestoreEmulator, deleteDoc, getCountFromServer, doc, getDoc, getDocs, getFirestore, increment, limit, orderBy, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch,
 } from "firebase/firestore";
 
 setLogLevel("silent");
@@ -355,6 +355,35 @@ await deny("stranger writes in an open channel", () => setDoc(sub(rival, "channe
 await deny("let oneself into a closed channel", () => updateDoc(sub(emp, "channels", "c2"), { memberIds: ["emp"] }));
 await allow("react to a message", () => updateDoc(sub(emp, "channels", "c1", "messages", "m1"), { reactions: { "👍": ["emp"] } }));
 await deny("change someone else's message", () => updateDoc(sub(emp, "channels", "c1", "messages", "m1"), { text: "x", edited: true }));
+
+// Reading marks, photos and voice messages
+const talk = (by, extra = {}) => ({ lastAt: 3, lastBy: by, lastText: "Hi", count: increment(1), [`read.${by}`]: { at: 3, n: 1 }, ...extra });
+const chatFile = (by, extra = {}) => ({ url: "data:image/jpeg;base64,xx", by, createdAt: serverTimestamp(), ...extra });
+await allow("message counted", () => updateDoc(sub(emp, "channels", "c1"), talk("emp")));
+await allow("own reading mark", () => updateDoc(sub(emp2, "channels", "c1"), { "read.emp2": { at: 3, n: 1 } }));
+await deny("someone else's reading mark", () => updateDoc(sub(emp2, "channels", "c1"), { "read.emp": { at: 9, n: 9 } }));
+await deny("jump in the count", () => updateDoc(sub(emp, "channels", "c1"), talk("emp", { count: 99 })));
+await deny("speak as someone else", () => updateDoc(sub(emp, "channels", "c1"), { lastAt: 4, lastBy: "boss", lastText: "x" }));
+await deny("reading mark in a closed chat", () => updateDoc(sub(emp, "channels", "c2"), { "read.emp": { at: 1, n: 1 } }));
+await deny("last text of someone else", () => updateDoc(sub(emp2, "channels", "c1"), { lastText: "x" }));
+await allow("photo message", () => save(emp, (b) => b.set(sub(emp, "channels", "c1", "messages", "p1"), message("emp", { text: "", media: { id: "f1", kind: "image", w: 4, h: 3 } })), (b) => b.set(sub(emp, "channels", "c1", "files", "f1"), chatFile("emp"))));
+await deny("empty message", () => setDoc(sub(emp, "channels", "c1", "messages", "p2"), message("emp", { text: "" })));
+await deny("odd media", () => setDoc(sub(emp, "channels", "c1", "messages", "p3"), message("emp", { media: { id: "f1", kind: "page" } })));
+await allow("colleague opens the photo", () => getDoc(sub(emp2, "channels", "c1", "files", "f1")));
+await deny("stranger opens the photo", () => getDoc(sub(rival, "channels", "c1", "files", "f1")));
+await deny("photo in a closed chat", () => setDoc(sub(emp, "channels", "c2", "files", "f2"), chatFile("emp")));
+await deny("web page as a photo", () => setDoc(sub(emp, "channels", "c1", "files", "f3"), chatFile("emp", { url: "data:text/html,xx" })));
+await deny("photo too big", () => setDoc(sub(emp, "channels", "c1", "files", "f4"), chatFile("emp", { url: `data:image/jpeg;base64,${"x".repeat(400001)}` })));
+await deny("colleague deletes a new photo", () => deleteDoc(sub(emp2, "channels", "c1", "files", "f1")));
+// Written past the rules, because nobody can save an old date.
+const old = await fetch(`http://127.0.0.1:8085/v1/projects/demo-operionos/databases/(default)/documents/operionWorkspaces/${ws}/channels/c1/files/old`, {
+  method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+  body: JSON.stringify({ fields: { url: { stringValue: "data:image/jpeg;base64,x" }, by: { stringValue: "emp" }, createdAt: { timestampValue: new Date(Date.now() - 91 * 864e5).toISOString() } } }),
+});
+if (!old.ok) throw new Error(await old.text());
+await allow("look for old photos", () => getDocs(query(collection(emp2, "operionWorkspaces", ws, "channels", "c1", "files"), where("createdAt", "<", new Date(Date.now() - 90 * 864e5)), limit(3))));
+await allow("colleague clears a photo after 90 days", () => deleteDoc(sub(emp2, "channels", "c1", "files", "old")));
+await allow("own photo deleted", () => deleteDoc(sub(emp, "channels", "c1", "files", "f1")));
 
 await allow("whiteboard", () => setDoc(sub(emp, "whiteboards", "b1"), { name: "B", by: "emp", items: {}, createdAt: 1, updatedAt: serverTimestamp() }));
 await allow("colleague draws", () => updateDoc(sub(emp2, "whiteboards", "b1"), { "items.x": { kind: "note" }, updatedAt: serverTimestamp() }));

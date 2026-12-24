@@ -137,13 +137,14 @@ export function Menu({ label, children, className = "" }: { label: string; child
   );
 }
 
-const EMOJI = ["👍", "❤️", "🎉", "✅", "👀", "🙏"];
+export const EMOJI = ["👍", "❤️", "🎉", "✅", "👀", "🙏"];
+export function react(reactions: Record<string, string[]> = {}, emoji: string, me: string) {
+  const ids = reactions[emoji] ?? [];
+  const next = { ...reactions, [emoji]: ids.includes(me) ? ids.filter((id) => id !== me) : [...ids, me] };
+  return Object.fromEntries(Object.entries(next).filter(([, list]) => list.length));
+}
 export function Reactions({ reactions = {}, me, nameOf, onChange }: { reactions?: Record<string, string[]>; me: string; nameOf: (id: string) => string; onChange: (reactions: Record<string, string[]>) => void }) {
-  const toggle = (emoji: string) => {
-    const ids = reactions[emoji] ?? [];
-    const next = { ...reactions, [emoji]: ids.includes(me) ? ids.filter((id) => id !== me) : [...ids, me] };
-    onChange(Object.fromEntries(Object.entries(next).filter(([, list]) => list.length)));
-  };
+  const toggle = (emoji: string) => onChange(react(reactions, emoji, me));
   return (
     <span className="reactions">
       {EMOJI.filter((emoji) => reactions[emoji]?.length).map((emoji) => (
@@ -180,7 +181,7 @@ export function PasswordField({ name, placeholder, autoComplete = "current-passw
 }
 
 // The same person always gets the same colour.
-const toneOf = (id: string) => [...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 0) % COLORS.length;
+export const toneOf = (id: string) => [...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 0) % COLORS.length;
 export function ProjectDot({ project, size }: { project: Project; size?: "small" | "large" }) {
   return (
     <span className={`project-dot ${size ?? ""} tone-${Math.max(0, COLORS.indexOf(project.color))}`}>
