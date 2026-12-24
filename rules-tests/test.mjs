@@ -301,6 +301,12 @@ await deny("automation that changes the title", () => edit(T(emp, "au"), { ...by
 await deny("automation that is switched off", () => edit(T(emp, "au"), { ...byAuto, autoId: "a2" }));
 await allow("automation does what it says", () => edit(T(emp, "au"), byAuto));
 await allow("automation makes its subtask", () => setDoc(T(emp, "au1"), task("emp", ["emp2"], { title: "Check it", parentId: "au", autoId: "a1" })));
+await allow("automation on new tasks", () => setDoc(sub(boss, "automations", "a3"), auto({ when: "created", toStatus: "" })));
+await allow("parent for own subtask", () => setDoc(T(boss, "auP"), task("boss", ["emp"])));
+await allow("own subtask that starts an automation", () => setDoc(T(emp, "au3"), task("emp", ["emp"], { parentId: "auP" })));
+await allow("automation on a task this person made", () => edit(T(emp, "au3"), { ...byAuto, autoId: "a3" }));
+await allow("someone else's task", () => setDoc(T(boss, "au4"), task("boss", ["emp2"])));
+await deny("automation on someone else's new task", () => edit(T(emp, "au4"), { ...byAuto, autoId: "a3" }));
 await deny("made-up automation subtask", () => setDoc(T(emp, "au2"), task("emp", ["emp2"], { title: "Other", parentId: "au", autoId: "a1" })));
 
 await allow("form", () => setDoc(sub(boss, "forms", "f1"), item({ active: true, projectId: "p1", assigneeIds: ["admin"], questions: [] })));

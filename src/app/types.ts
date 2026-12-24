@@ -127,7 +127,7 @@ export type Timer = { taskId: string; taskTitle: string; projectId: string; star
 export type Reminder = { id: string; text: string; at: number; taskId: string; by: string; createdAt: number };
 export type Channel = { id: string; name: string; open: boolean; memberIds: string[]; projectId?: string; by: string; lastAt: number; lastBy: string; createdAt: number };
 export type Message = { id: string; text: string; by: string; createdAt: number; edited?: boolean; replyTo?: string; reactions?: Record<string, string[]> };
-export type Question = { id: string; label: string; type: "text" | "long" | "date" | "choice" | "email" | "phone" | "number"; required: boolean; options: string[]; into: string }; // into = title, description, dueDate, priority
+export type Question = { id: string; label: string; type: "text" | "long" | "date" | "choice" | "email" | "phone" | "number"; required: boolean; options: string[]; into: string; showIf?: { id: string; value: string } }; // into = title, description, dueDate, priority
 export type Form = { id: string; name: string; description: string; projectId: string; assigneeIds: string[]; questions: Question[]; active: boolean; createdAt: number };
 export type Whiteboard = { id: string; name: string; by: string; items: Record<string, BoardItem>; createdAt: number };
 export type BoardItem = { kind: "note" | "box" | "oval" | "text" | "line" | "pen"; x: number; y: number; w: number; h: number; tone: number; text?: string; points?: number[]; from?: string; to?: string; taskId?: string; z: number };

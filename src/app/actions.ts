@@ -81,6 +81,8 @@ export async function changeTask(ctx: Ctx, task: Task, patch: Partial<Task>, by?
 // One automation never starts another, so they cannot run in circles.
 export async function automate(ctx: Ctx, kind: Automation["when"], start: Task) {
   let task = start;
+  // The database lets a worker trigger only what follows from their own work; the rest runs when a manager makes the change.
+  if (!canEditTask(ctx.user, start, ctx.workspace.employerId) && !["created", "status", "checklist", "comment"].includes(kind)) return;
   for (const item of matching(ctx.automations, kind, start)) {
     const project = ctx.projects.find((other) => other.id === task.projectId);
     const patch = automationPatch(item, task, project);

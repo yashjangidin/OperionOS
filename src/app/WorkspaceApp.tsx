@@ -1,20 +1,23 @@
-import { Building2, CheckCircle2, FolderKanban, Lock, Menu, Moon, Plus, Search, Sun, X } from "lucide-react";
+import { AlarmClock, Building2, CheckCircle2, FolderKanban, Layers, Lock, Menu, Moon, Plus, Search, Square, Sun, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { signInWithEmail, signOutFirebase, signUpWithEmail } from "../services/firebaseAuth";
-import { createWorkspace, deleteProject, deleteTask, updateProject, updateTask, watchTask, type Who } from "../services/workspace";
-import { AppProvider, type AppValue, type Dialog } from "./AppContext";
+import { createWorkspace, deleteProject, switchTimer, updateProject, watchTask, type Who } from "../services/workspace";
+import { changeTask } from "./actions";
+import { AppProvider, type AppValue, type Dialog, useApp } from "./AppContext";
 import { AuthScreen } from "./AuthScreen";
 import { InviteDialog, MessageDialog, ProjectDialog, SearchDialog, TaskDialog } from "./Dialogs";
 import { Home, Inbox, MyTasks, Projects, Team } from "./Home";
 import { ProjectView } from "./ProjectView";
 import { go, goOver, leaveOver, type Route, useRoute } from "./route";
 import { Sidebar } from "./Sidebar";
+import { FieldsDialog, ImportDialog, ReminderDialog, SpaceDialog, SpacePage, StagesDialog, Trash } from "./Spaces";
 import { TaskDetail } from "./TaskDetail";
-import type { Task } from "./types";
+import type { Reminder, Task } from "./types";
 import { isDark, toggleTheme } from "./theme";
 import { ErrorBoundary, Loading, Logo, Modal, useWatch } from "./ui";
 import { type SessionData, useSession } from "./useSession";
-import { canEditTask, changeNotices, describeChange, errorText, field, nextRound } from "./utils";
+import { canEditTask, errorText, field, plural } from "./utils";
+import { descendants, openBlockers } from "./work";
 
 // Loaded when first opened, so the first screen stays fast.
 const Clients = lazy(() => import("./Clients"));
@@ -25,6 +28,12 @@ const Articles = lazy(() => import("./Articles"));
 const Reports = lazy(() => import("./Reports"));
 const Time = lazy(() => import("./Reports").then((module) => ({ default: module.Time })));
 const Settings = lazy(() => import("./Settings"));
+const Chat = lazy(() => import("./Chat"));
+const Goals = lazy(() => import("./Goals"));
+const Dashboards = lazy(() => import("./Dashboards"));
+const Automations = lazy(() => import("./Automations"));
+const Forms = lazy(() => import("./Forms"));
+const Whiteboards = lazy(() => import("./Whiteboards"));
 
 export default function WorkspaceApp() {
   return (
@@ -87,7 +96,7 @@ function Session() {
   );
 }
 
-type Confirm = { title: string; message: string; action: () => void };
+type Confirm = { title: string; message: string; action: () => void; calm?: boolean };
 
 function Workspace({ data, syncError }: { data: SessionData; syncError: string }) {
   const { user, workspace, people, notices } = data;
@@ -112,7 +121,8 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
     [people],
   );
   const nameOf = (id: string) => lookup.get(id)?.name ?? "Former member";
-  const unread = notices.filter((notice) => !notice.read).length;
+  const due = useDueReminders(data.reminders, (reminder) => setMessage(`Reminder: ${reminder.text}`));
+  const unread = notices.filter((notice) => !notice.read).length + due.length;
 
   useEffect(() => {
     document.title = `${unread ? `(${unread}) ` : ""}${workspace.companyName} | OperionOS`;
@@ -171,11 +181,6 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
   const openTask = (task: string) => goOver({ ...route, task });
   const closeTask = () => leaveOver({ ...route, task: "" });
 
-  const writeTask = async (task: Task, patch: Partial<Task>) => {
-    const change = patch.status ? { ...patch, completedAt: patch.status === "completed" ? Date.now() : 0 } : patch;
-    const next = patch.status === "completed" && task.status !== "completed" ? nextRound(task) : null;
-    await updateTask(who, task.id, change, { event: describeChange(task, patch, nameOf), notices: changeNotices(task, patch, canEditTask(user, task, workspace.employerId)), next });
-  };
   const app: AppValue = {
     ...data,
     who,
@@ -188,13 +193,33 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
     openTask,
     run,
     confirm,
-    writeTask,
-    saveTask: (task, patch, done) => run(writeTask(task, patch), done),
-    askDeleteTask: (task) =>
-      confirm("Delete task", `Delete ${task.title}, with its comments and files? This cannot be undone.`, () => {
+    writeTask: async (task, patch) => void (await changeTask(app, task, patch)),
+    saveTask: (task, patch, done = "") => {
+      const save = () =>
+        run(
+          changeTask(app, task, patch).then((note) => {
+            if (done || note) setMessage([done, note].filter(Boolean).join(" "));
+          }),
+        );
+      // Finishing something that still waits, or still has open parts, is allowed after a question.
+      const waits = openBlockers(task, data.tasks);
+      const parts = descendants(task.id, data.tasks).filter((item) => item.status !== "completed").length;
+      if (patch.status !== "completed" || task.status === "completed" || (!waits.length && !parts)) return save();
+      const reasons = [waits.length && `It waits for ${waits.map((item) => item.title).join(", ")}.`, parts && `${plural(parts, "subtask")} still open.`].filter(Boolean).join(" ");
+      return setConfirming({ title: "Complete anyway", message: `${reasons} Complete ${task.title} anyway?`, action: save, calm: true });
+    },
+    askDeleteTask: (task) => {
+      const family = descendants(task.id, data.tasks).filter((item) => canEditTask(user, item, workspace.employerId));
+      confirm("Move to trash", `Move ${task.title}${family.length ? ` and ${plural(family.length, "subtask")}` : ""} to the trash? You can restore it from there.`, () => {
         if (route.task === task.id) closeTask();
-        run(deleteTask(who, task), "Task deleted.");
-      }),
+        run(
+          (async () => {
+            for (const item of [task, ...family]) await changeTask(app, item, { status: "trashed", trashedFrom: item.status });
+          })(),
+          "Moved to the trash.",
+        );
+      });
+    },
     askDeleteProject: (item) =>
       confirm("Delete project", `Delete ${item.name} and all of its tasks and files? This cannot be undone.`, () => {
         go({ page: "projects" });
@@ -227,6 +252,7 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
               <span>Search</span>
               <kbd>Ctrl K</kbd>
             </button>
+            <TimerChip />
             <ThemeButton />
             <div className="create-wrap">
               <button className="create-button" type="button" aria-expanded={createOpen} onClick={() => setCreateOpen((value) => !value)}>
@@ -249,12 +275,20 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
                         <FolderKanban size={17} />
                         Project
                       </button>
+                      <button type="button" onClick={() => open({ kind: "space" })}>
+                        <Layers size={17} />
+                        Space
+                      </button>
                       <button type="button" onClick={() => open({ kind: "client" })}>
                         <Building2 size={17} />
                         Client
                       </button>
                     </>
                   )}
+                  <button type="button" onClick={() => open({ kind: "reminder" })}>
+                    <AlarmClock size={17} />
+                    Reminder
+                  </button>
                 </div>
               )}
             </div>
@@ -297,7 +331,12 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
           {dialog?.kind === "client" && <ClientDialog client={dialog.client} onClose={close} onDone={finish} />}
           {dialog?.kind === "template" && <TemplateDialog template={dialog.template} onClose={close} onDone={finish} />}
           {dialog?.kind === "project" && <ProjectDialog {...dialog} onClose={close} onDone={finish} />}
-          {dialog?.kind === "task" && <TaskDialog projectId={dialog.projectId} onClose={close} onDone={finish} />}
+          {dialog?.kind === "task" && <TaskDialog {...dialog} onClose={close} onDone={finish} />}
+          {dialog?.kind === "space" && <SpaceDialog space={dialog.space} onClose={close} onDone={finish} />}
+          {dialog?.kind === "stages" && <StagesDialog project={dialog.project} onClose={close} onDone={finish} />}
+          {dialog?.kind === "fields" && <FieldsDialog projectId={dialog.projectId} onClose={close} />}
+          {dialog?.kind === "import" && <ImportDialog project={dialog.project} onClose={close} onDone={finish} />}
+          {dialog?.kind === "reminder" && <ReminderDialog {...dialog} onClose={close} onDone={finish} />}
         </Suspense>
         {confirming && (
           <Modal title={confirming.title} onClose={() => setConfirming(null)}>
@@ -307,7 +346,7 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
                 Cancel
               </button>
               <button
-                className="danger-button"
+                className={confirming.calm ? "primary-button" : "danger-button"}
                 type="button"
                 onClick={() => {
                   setConfirming(null);
@@ -338,7 +377,21 @@ function PageBody({ route, data, manager }: { route: Route; data: SessionData; m
     }
     case "articles":
     case "article":
-      return <Articles id={route.id} editing={route.tab === "edit"} key={route.id} />;
+      return <Articles id={route.id} editing={route.tab.startsWith("edit")} key={route.id} />;
+    case "space":
+      return <SpacePage id={route.id || "all"} tab={route.tab} />;
+    case "trash":
+      return <Trash />;
+    case "chat":
+      return <Chat id={route.id} />;
+    case "goals":
+      return <Goals id={route.id} />;
+    case "dashboards":
+      return <Dashboards id={route.id} />;
+    case "forms":
+      return <Forms id={route.id} editing={route.tab === "edit"} />;
+    case "whiteboards":
+      return <Whiteboards id={route.id} />;
     case "time":
       return <Time />;
     case "settings":
@@ -351,6 +404,8 @@ function PageBody({ route, data, manager }: { route: Route; data: SessionData; m
         return <Clients id={route.id} />;
       case "templates":
         return <Templates />;
+      case "automations":
+        return <Automations />;
       case "team":
         return <Team />;
       case "reports":
@@ -379,6 +434,59 @@ function OpenTask({ taskId, tasks, ws, onClose }: { taskId: string; tasks: Task[
       </Modal>
     );
   return task && <TaskDetail task={task} onClose={onClose} />;
+}
+
+// Reminders whose time has come; each is announced once per visit.
+const announced = new Set<string>();
+export function useDueReminders(reminders: Reminder[], announce: (reminder: Reminder) => void) {
+  const [now, setNow] = useState(Date.now);
+  const waiting = reminders.filter((item) => item.at > now).sort((a, b) => a.at - b.at)[0];
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(3_600_000, Math.max(0, waiting.at - Date.now()) + 50));
+    return () => window.clearTimeout(timer);
+  }, [waiting?.id, waiting?.at, now]);
+  const due = reminders.filter((item) => item.at <= now);
+  useEffect(() => {
+    for (const item of due) {
+      if (announced.has(item.id)) continue;
+      announced.add(item.id);
+      announce(item);
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          new Notification("OperionOS", { body: item.text });
+        } catch {
+          // Android only allows these from a service worker; the inbox still shows it.
+        }
+      }
+    }
+  });
+  return due;
+}
+
+function TimerChip() {
+  const { who, timer, run, openTask } = useApp();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!timer) return undefined;
+    setNow(Date.now());
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [timer?.startedAt, Boolean(timer)]);
+  if (!timer) return null;
+  const seconds = Math.max(0, Math.floor((now - timer.startedAt) / 1000));
+  const two = (value: number) => String(value).padStart(2, "0");
+  return (
+    <span className="timer-chip">
+      <button type="button" title={timer.taskTitle} onClick={() => openTask(timer.taskId)}>
+        <span>{timer.taskTitle}</span>
+        <strong>{`${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`}</strong>
+      </button>
+      <button type="button" aria-label="Stop timer and save the time" title="Stop and save" onClick={() => run(switchTimer(who, timer, null), "Time saved.")}>
+        <Square size={13} />
+      </button>
+    </span>
+  );
 }
 
 function ThemeButton() {

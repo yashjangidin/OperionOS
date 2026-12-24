@@ -1,4 +1,4 @@
-import { Bold, Eye, EyeOff, FolderKanban, Italic, Link2, List, ListOrdered, Underline, X } from "lucide-react";
+import { Bold, Eye, EyeOff, FolderKanban, Italic, Link2, List, ListOrdered, SmilePlus, Underline, X } from "lucide-react";
 import { Component, type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Inline, parseBlocks } from "./richText";
 import type { Member, Project } from "./types";
@@ -105,6 +105,65 @@ export function useDialog(onClose: () => void) {
       </div>
     ),
   };
+}
+
+// A "•••" button with a list of actions; any press closes it.
+export function Menu({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  return (
+    <div className={`project-menu-wrap ${className}`} ref={box}>
+      <button className="more-button" type="button" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        •••
+      </button>
+      {open && (
+        <div className="project-actions-menu" onClick={() => setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const EMOJI = ["👍", "❤️", "🎉", "✅", "👀", "🙏"];
+export function Reactions({ reactions = {}, me, nameOf, onChange }: { reactions?: Record<string, string[]>; me: string; nameOf: (id: string) => string; onChange: (reactions: Record<string, string[]>) => void }) {
+  const toggle = (emoji: string) => {
+    const ids = reactions[emoji] ?? [];
+    const next = { ...reactions, [emoji]: ids.includes(me) ? ids.filter((id) => id !== me) : [...ids, me] };
+    onChange(Object.fromEntries(Object.entries(next).filter(([, list]) => list.length)));
+  };
+  return (
+    <span className="reactions">
+      {EMOJI.filter((emoji) => reactions[emoji]?.length).map((emoji) => (
+        <button className={reactions[emoji].includes(me) ? "mine" : ""} type="button" key={emoji} title={reactions[emoji].map(nameOf).join(", ")} onClick={() => toggle(emoji)}>
+          {emoji} {reactions[emoji].length}
+        </button>
+      ))}
+      <label className="pick" title="React">
+        <SmilePlus size={16} className="muted" />
+        <select aria-label="React" value="" onChange={(event) => toggle(event.target.value)}>
+          <option value="" disabled>
+            React
+          </option>
+          {EMOJI.map((emoji) => (
+            <option key={emoji}>{emoji}</option>
+          ))}
+        </select>
+      </label>
+    </span>
+  );
 }
 
 export function PasswordField({ name, placeholder, autoComplete = "current-password" }: { name: string; placeholder: string; autoComplete?: string }) {
@@ -235,8 +294,22 @@ const TOOLS = [
   { label: "Numbered list", Icon: ListOrdered, line: (index: number) => `${index + 1}. ` },
   { label: "Link", Icon: Link2, wrap: ["[", "](https://)"] },
 ];
-export function RichEditor({ name, defaultValue = "", placeholder, rows = 5, maxLength, required }: { name: string; defaultValue?: string; placeholder: string; rows?: number; maxLength: number; required?: boolean }) {
+export function RichEditor({ name, defaultValue = "", placeholder, rows = 5, maxLength, required, people = [] }: { name: string; defaultValue?: string; placeholder: string; rows?: number; maxLength: number; required?: boolean; people?: Pick<Member, "id" | "name">[] }) {
   const area = useRef<HTMLTextAreaElement>(null);
+  const [typing, setTyping] = useState<string | null>(null); // the name being written after an @
+  const names = typing === null ? [] : people.filter((person) => person.name.toLowerCase().startsWith(typing.toLowerCase()) && person.name !== typing).slice(0, 6);
+  const readName = () => {
+    const box = area.current;
+    if (people.length) setTyping(box?.value.slice(0, box.selectionStart).match(/(?:^|\s)@([^@\n]{0,40})$/)?.[1] ?? null);
+  };
+  const mention = (person: Pick<Member, "name">) => {
+    const box = area.current;
+    if (!box || typing === null) return;
+    box.setRangeText(`${person.name} `, box.selectionStart - typing.length, box.selectionStart, "end");
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    setTyping(null);
+    box.focus();
+  };
   const apply = (tool: (typeof TOOLS)[number]) => {
     const box = area.current;
     if (!box) return;
@@ -258,7 +331,32 @@ export function RichEditor({ name, defaultValue = "", placeholder, rows = 5, max
           </button>
         ))}
       </div>
-      <textarea name={name} ref={area} defaultValue={defaultValue} placeholder={placeholder} aria-label={placeholder} rows={rows} maxLength={maxLength} required={required} />
+      <textarea
+        name={name}
+        ref={area}
+        defaultValue={defaultValue}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        rows={rows}
+        maxLength={maxLength}
+        required={required}
+        onInput={readName}
+        onKeyDown={(event) => {
+          if (!names.length || (event.key !== "Enter" && event.key !== "Tab")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          mention(names[0]);
+        }}
+      />
+      {names.length > 0 && (
+        <div className="mention-list" role="listbox" aria-label="People">
+          {names.map((person, index) => (
+            <button type="button" role="option" aria-selected={!index} key={person.id} onMouseDown={(event) => event.preventDefault()} onClick={() => mention(person)}>
+              {person.name}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

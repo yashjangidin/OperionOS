@@ -1,12 +1,13 @@
 import { MessageCircle, Plus, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { clearNotices, markAllRead, markRead, updateMember } from "../services/workspace";
+import { clearNotices, deleteItem, markAllRead, markRead, savePrefs, updateMember } from "../services/workspace";
 import { useApp } from "./AppContext";
 import { go, type Page, routeHash } from "./route";
-import { type TaskGroup, TaskTable, useTaskFilter } from "./TaskTable";
+import { type TaskGroup, TaskTable } from "./TaskTable";
 import type { Project, Role, Task } from "./types";
 import { Avatar, Meter, PageHead, ProjectDot, Squiggle } from "./ui";
 import { useProgress } from "./useProgress";
+import { useTaskView } from "./views";
 import { addDays, canEditTask, COLUMNS, firstName, formatDate, formatToday, greeting, isOverdue, memberUpdate, plural, sortByDueDate, timeAgo, today } from "./utils";
 
 export function Home() {
@@ -81,11 +82,39 @@ export function Home() {
           {late.length > 12 && <p className="muted">And {late.length - 12} more. See Reports.</p>}
         </section>
       )}
+      <Notepad />
       <section className="card">
         <h3>Recent projects</h3>
         {shown.length ? <ProjectCards projects={shown} /> : <p className="muted">No projects yet.</p>}
       </section>
     </>
+  );
+}
+
+// A private place for loose notes; a line can become a task.
+function Notepad() {
+  const { who, prefs, open, run } = useApp();
+  const [text, setText] = useState<string | null>(null);
+  const saved = prefs.notepad ?? "";
+  const value = text ?? saved;
+  return (
+    <section className="card">
+      <div className="dash-head">
+        <h3>Notepad</h3>
+        <button className="link-button" type="button" disabled={!value.trim()} onClick={() => open({ kind: "task", projectId: null, title: value.trim().split("\n")[0].slice(0, 200) })}>
+          Make the first line a task
+        </button>
+      </div>
+      <textarea
+        aria-label="Notepad"
+        placeholder="Only you see this. It is saved when you click away."
+        rows={4}
+        maxLength={20000}
+        value={value}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={() => text !== null && text !== saved && run(savePrefs(who, { notepad: text }).then(() => setText(null)), "Notepad saved.")}
+      />
+    </section>
   );
 }
 
@@ -141,7 +170,7 @@ export function Projects() {
 
 export function MyTasks() {
   const { user, tasks, open } = useApp();
-  const { shown, bar } = useTaskFilter(tasks.filter((task) => task.employeeIds.includes(user.id)));
+  const { shown, bar, config } = useTaskView({ tasks: tasks.filter((task) => task.employeeIds.includes(user.id)), show: { columns: true } });
   const now = today();
   const week = addDays(now, 7);
   const groups: TaskGroup[] = [];
@@ -167,7 +196,7 @@ export function MyTasks() {
       {bar}
       {groups.length ? (
         <section className="card">
-          <TaskTable showProject groups={groups} />
+          <TaskTable showProject groups={groups} columns={config.columns} manual={config.sort === "manual"} />
         </section>
       ) : (
         <div className="empty-state">No tasks here.</div>
@@ -177,12 +206,16 @@ export function MyTasks() {
 }
 
 export function Inbox() {
-  const { user, who, tasks, notices, lookup, nameOf, openTask, run } = useApp();
+  const { user, who, tasks, notices, reminders, lookup, nameOf, open, openTask, run } = useApp();
   const unread = notices.filter((notice) => !notice.read);
   const due = sortByDueDate(tasks.filter((task) => task.employeeIds.includes(user.id) && task.status !== "completed" && task.dueDate && task.dueDate <= today()));
   return (
     <>
       <PageHead title="Inbox" note={unread.length ? `${unread.length} unread` : "All read"}>
+        <button className="secondary-button" type="button" onClick={() => open({ kind: "reminder" })}>
+          <Plus size={16} />
+          Reminder
+        </button>
         {unread.length > 0 && (
           <button className="secondary-button" type="button" onClick={() => run(markAllRead(who))}>
             Mark all read
@@ -194,6 +227,30 @@ export function Inbox() {
           </button>
         )}
       </PageHead>
+      {reminders.length > 0 && (
+        <section className="card">
+          <h3>Reminders</h3>
+          <ul className="subtasks">
+            {[...reminders].sort((a, b) => a.at - b.at).map((reminder) => (
+              <li key={reminder.id}>
+                <span className={reminder.at <= Date.now() ? "overdue" : ""}>
+                  {reminder.taskId ? (
+                    <button className="link-button" type="button" onClick={() => openTask(reminder.taskId)}>
+                      {reminder.text}
+                    </button>
+                  ) : (
+                    reminder.text
+                  )}{" "}
+                  <small>{new Date(reminder.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</small>
+                </span>
+                <button className="link-button" type="button" onClick={() => run(deleteItem(who, "reminders", reminder.id), "Reminder done.")}>
+                  Done
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {due.length > 0 && (
         <section className="card">
           <TaskTable showProject groups={[{ id: "due", name: "Due today or overdue", tasks: due }]} />

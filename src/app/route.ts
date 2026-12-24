@@ -2,9 +2,9 @@
 //   #/project/ID/board?task=ID
 import { useEffect, useState } from "react";
 
-export type Page = "home" | "inbox" | "tasks" | "projects" | "project" | "clients" | "client" | "templates" | "articles" | "article" | "time" | "team" | "reports" | "settings";
+export type Page = "home" | "inbox" | "tasks" | "projects" | "project" | "clients" | "client" | "templates" | "articles" | "article" | "time" | "team" | "reports" | "settings" | "space" | "trash" | "chat" | "goals" | "dashboards" | "automations" | "forms" | "whiteboards";
 export type Route = { page: Page; id: string; tab: string; task: string };
-const PAGES: Page[] = ["home", "inbox", "tasks", "projects", "project", "clients", "client", "templates", "articles", "article", "time", "team", "reports", "settings"];
+const PAGES: Page[] = ["home", "inbox", "tasks", "projects", "project", "clients", "client", "templates", "articles", "article", "time", "team", "reports", "settings", "space", "trash", "chat", "goals", "dashboards", "automations", "forms", "whiteboards"];
 
 function decode(part = "") {
   try {

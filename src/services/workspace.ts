@@ -204,6 +204,13 @@ export const watchTask = (ws: string, taskId: string, onData: (task: Task | null
   watchDoc<Task>(taskRef(ws, taskId), (data) => onData(data && { ...data, id: taskId }), onError);
 export const watchFeed = (ws: string, taskId: string, onData: (items: FeedItem[]) => void, onError: Fail) =>
   watchList<FeedItem>(query(list(ws, "tasks", taskId, "feed"), orderBy("createdAt")), onData, onError);
+// The newest lines of several tasks, read once.
+export async function recentFeed(ws: string, taskIds: string[]) {
+  const feeds = await Promise.all(taskIds.map(async (taskId) => (await getDocs(query(list(ws, "tasks", taskId, "feed"), orderBy("createdAt", "desc"), limit(5)))).docs.map((item) => ({ ...read<FeedItem>(item), id: item.id, taskId }))));
+  return feeds.flat().sort((a, b) => b.createdAt - a.createdAt).slice(0, 60);
+}
+export const watchTaskTime = (who: Who, everyone: boolean, taskId: string, onData: (entries: TimeEntry[]) => void, onError: Fail) =>
+  watchList<TimeEntry>(query(list(who.ws, "time"), where("taskId", "==", taskId), ...(everyone ? [] : [where("by", "==", who.id)])), onData, onError);
 export const watchNotices = (who: Who, onData: (items: Notice[]) => void, onError: Fail) =>
   watchList<Notice>(query(list(who.ws, "notifications"), where("to", "==", who.id), orderBy("createdAt", "desc"), limit(50)), onData, onError);
 export const watchClients = (ws: string, onData: (clients: Client[]) => void, onError: Fail) =>

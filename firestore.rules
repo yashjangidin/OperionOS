@@ -150,8 +150,9 @@ service cloud.firestore {
         // A subtask an automation makes for a worker's change.
         function fromAutomation(t) {
           let auto = get(/databases/$(database)/documents/operionWorkspaces/$(ws)/automations/$(t.autoId)).data;
-          return auto.active == true && t.title == auto.newTask.title && t.employeeIds == auto.newTask.employeeIds &&
-            uid() in get(/databases/$(database)/documents/operionWorkspaces/$(ws)/tasks/$(t.parentId)).data.employeeIds;
+          let parent = get(/databases/$(database)/documents/operionWorkspaces/$(ws)/tasks/$(t.parentId)).data;
+          return auto.active == true && t.title == auto.newTask.title && t.employeeIds == auto.newTask.employeeIds && t.projectId == parent.projectId &&
+            (uid() in parent.employeeIds || parent.createdBy == uid());
         }
         function workerCreate(t) {
           return t.isPrivate == false && t.status == 'assigned' && t.get('needsApproval', false) == false && (
@@ -163,10 +164,12 @@ service cloud.firestore {
         function automated(t) {
           let auto = get(/databases/$(database)/documents/operionWorkspaces/$(ws)/automations/$(t.autoId)).data;
           let old = resource.data;
-          return uid() in old.employeeIds && auto.active == true && (auto.projectId == '' || auto.projectId == old.projectId) &&
-            (auto.when in ['checklist', 'comment'] ||
+          return (uid() in old.employeeIds || (auto.when == 'created' && old.createdBy == uid())) && old.isPrivate == false &&
+            auto.active == true && (auto.projectId == '' || auto.projectId == old.projectId) &&
+            (auto.when in ['checklist', 'comment', 'created'] ||
               (auto.when == 'status' && (auto.toStatus == '' || auto.toStatus == old.status || auto.toStatus == old.get('stageId', '')))) &&
-            changedOnly(['autoId', 'status', 'stageId', 'completedAt', 'statusAt', 'statusMs', 'priority', 'sectionId', 'employeeIds', 'tags', 'dueDate', 'updatedAt']) &&
+            changedOnly(['autoId', 'status', 'stageId', 'completedAt', 'statusAt', 'statusMs', 'priority', 'sectionId', 'employeeIds', 'tags', 'dueDate', 'repeat', 'updatedAt']) &&
+            (!changedAny(['repeat']) || (t.repeat == '' && t.status == 'completed')) &&
             (!changedAny(['status', 'stageId']) || (t.status == auto.set.get('status', '') && (t.status != 'completed' || old.get('needsApproval', false) == false))) &&
             (!changedAny(['priority']) || t.priority == auto.set.get('priority', '')) &&
             (!changedAny(['sectionId']) || t.sectionId == auto.set.get('sectionId', '')) &&

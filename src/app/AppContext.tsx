@@ -1,16 +1,21 @@
 import { createContext, useContext } from "react";
 import type { Who } from "../services/workspace";
-import type { Client, Member, Project, Section, Task, Template } from "./types";
+import type { Client, Member, Project, Section, Space, Task, Template } from "./types";
 import type { SessionData } from "./useSession";
 
 export type Dialog =
   | { kind: "invite" }
-  | { kind: "project"; project?: Project; clientId?: string; templateId?: string }
+  | { kind: "project"; project?: Project; clientId?: string; templateId?: string; spaceId?: string }
   | { kind: "client"; client?: Client }
   | { kind: "template"; template?: Template }
   | { kind: "message"; title: string; phone: string; text: string }
   | { kind: "search" }
-  | { kind: "task"; projectId: string | null | undefined }; // null = private, undefined = ask for the project
+  | { kind: "import"; project: Project }
+  | { kind: "stages"; project: Project }
+  | { kind: "fields"; projectId: string }
+  | { kind: "space"; space?: Space }
+  | { kind: "reminder"; taskId?: string; text?: string }
+  | { kind: "task"; projectId: string | null | undefined; parentId?: string; dueDate?: string; title?: string }; // null = private, undefined = ask for the project
 
 export type AppValue = SessionData & {
   who: Who;

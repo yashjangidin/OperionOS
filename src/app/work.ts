@@ -250,7 +250,7 @@ export function orderBefore(target: Task, tasks: Task[]) {
 
 export type GroupBy = "none" | "status" | "section" | "person" | "priority" | "tag" | "type" | "due" | "project" | `field:${string}`;
 // `patch` is what a task needs to belong here: used when one is dropped in, and for a new one added here. Null = cannot be dropped here.
-export type Group = { id: string; name: string; tone?: number; limit?: number; tasks: Task[]; patch: ((task?: Task) => Partial<Task>) | null };
+export type Group = { id: string; name: string; tone?: number; limit?: number; tasks: Task[]; patch: ((task?: Task, from?: string) => Partial<Task>) | null }; // `from` = the group it was dragged out of
 export function groupTasks(tasks: Task[], by: GroupBy, ctx: { project?: Project; projects: Project[]; fields: Field[]; people: Member[]; nameOf: (id: string) => string }): Group[] {
   const pick = (test: (task: Task) => boolean) => tasks.filter(test);
   if (by === "status")
@@ -269,7 +269,7 @@ export function groupTasks(tasks: Task[], by: GroupBy, ctx: { project?: Project;
   }
   if (by === "person") {
     const ids = new Set([...ctx.people.map((person) => person.id), ...tasks.flatMap((task) => task.employeeIds)]);
-    const groups: Group[] = [...ids].map((id) => ({ id, name: ctx.nameOf(id), tasks: pick((task) => task.employeeIds.includes(id)), patch: () => ({ employeeIds: [id] }) }));
+    const groups: Group[] = [...ids].map((id) => ({ id, name: ctx.nameOf(id), tasks: pick((task) => task.employeeIds.includes(id)), patch: (task, from) => ({ employeeIds: [...new Set([...(task?.employeeIds ?? []).filter((other) => other !== from), id])] }) }));
     return [...groups.sort((a, b) => a.name.localeCompare(b.name)), { id: "none", name: "Unassigned", tasks: pick((task) => !task.employeeIds.length), patch: () => ({ employeeIds: [] }) }];
   }
   if (by === "priority") return PRIORITIES.map((priority) => ({ id: priority, name: priorityLabel(priority).replace(" priority", ""), tasks: pick((task) => task.priority === priority), patch: () => ({ priority }) }));
@@ -301,6 +301,9 @@ export function groupTasks(tasks: Task[], by: GroupBy, ctx: { project?: Project;
   }
   return [{ id: "all", name: "Tasks", tasks, patch: () => ({}) }];
 }
+
+// Names written as @Name in a comment or message.
+export const mentioned = (text: string, people: Pick<Member, "id" | "name">[]) => people.filter((person) => text.toLowerCase().includes(`@${person.name.toLowerCase()}`)).map((person) => person.id);
 
 // --- Automations: when something happens to a task, change it, tell people, or make a new task. They run in the app of
 // the person whose change started them; firestore.rules check that a worker's app does only what the automation says.

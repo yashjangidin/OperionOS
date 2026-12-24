@@ -1,15 +1,18 @@
 import { Plus, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { createInvitedUser } from "../services/firebaseAuth";
-import { addMember, createProject, createTasks, updateMember, updateProject, watchArticles, watchTemplates } from "../services/workspace";
+import { addMember, createProject, updateMember, updateProject, watchArticles, watchTemplates } from "../services/workspace";
+import { addTasks, newTask } from "./actions";
 import { useApp } from "./AppContext";
 import { AssigneePicker } from "./AssigneePicker";
 import { FILE_TYPES, readLink, readUpload } from "./files";
+import { PriorityOptions, readMinutes } from "./pickers";
 import { go, type Route } from "./route";
 import { STARTER_TEMPLATES } from "./starterTemplates";
-import type { Article, Project, Repeat, TaskPriority, Template } from "./types";
+import type { Article, Project, Repeat, TaskPriority, TaskType, Template } from "./types";
 import { Modal, PasswordField, RichEditor, useSubmit, useWatch } from "./ui";
 import { COLORS, editedFields, field, newId, plural, readTags, REPEATS, tasksFromTemplate, today, whatsappLink } from "./utils";
+import { TYPES } from "./work";
 
 export type DialogProps = { onClose: () => void; onDone: (message: string) => void };
 
@@ -52,8 +55,9 @@ export function InviteDialog({ onClose, onDone }: DialogProps) {
   );
 }
 
-export function ProjectDialog({ project, clientId, templateId, onClose, onDone }: DialogProps & { project?: Project; clientId?: string; templateId?: string }) {
-  const { who, user, members, projects, clients } = useApp();
+export function ProjectDialog({ project, clientId, templateId, spaceId, onClose, onDone }: DialogProps & { project?: Project; clientId?: string; templateId?: string; spaceId?: string }) {
+  const { who, user, members, projects, clients, spaces } = useApp();
+  const place = `${project?.spaceId ?? spaceId ?? ""}/${project?.folderId ?? ""}`;
   const { data: saved } = useWatch<Template[]>((onData, onError) => watchTemplates(who.ws, onData, onError), "templates");
   const templates = [...STARTER_TEMPLATES, ...(saved ?? [])];
   const [template, setTemplate] = useState(templateId ?? "");
@@ -61,8 +65,15 @@ export function ProjectDialog({ project, clientId, templateId, onClose, onDone }
     const name = field(form, "name");
     if (!name) throw new Error("Add a project name first.");
     const client = clients.find((item) => item.id === field(form, "clientId"));
+    const [inSpace = "", inFolder = ""] = field(form, "place").split("/");
+    const start = field(form, "sprintStart");
+    const end = field(form, "sprintEnd");
+    if (Boolean(start) !== Boolean(end) || start > end) throw new Error("A sprint needs a first day and a later last day.");
     const details = {
       name,
+      spaceId: inSpace,
+      folderId: inFolder,
+      sprint: start ? { start, end } : null,
       description: field(form, "description"),
       dueDate: field(form, "dueDate"),
       clientId: client?.id ?? "",
@@ -105,7 +116,38 @@ export function ProjectDialog({ project, clientId, templateId, onClose, onDone }
             Due date
             <input name="dueDate" type="date" defaultValue={project?.dueDate} />
           </label>
+          {spaces.length > 0 && (
+            <label>
+              Space
+              <select name="place" defaultValue={place}>
+                <option value="/">No space</option>
+                {spaces.map((space) => (
+                  <optgroup label={space.name} key={space.id}>
+                    <option value={`${space.id}/`}>{space.name}</option>
+                    {space.folders.map((folder) => (
+                      <option value={`${space.id}/${folder.id}`} key={folder.id}>
+                        {space.name} / {folder.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
+        <details open={Boolean(project?.sprint)}>
+          <summary>This project is a sprint</summary>
+          <div className="form-grid">
+            <label>
+              First day
+              <input name="sprintStart" type="date" defaultValue={project?.sprint?.start} />
+            </label>
+            <label>
+              Last day
+              <input name="sprintEnd" type="date" defaultValue={project?.sprint?.end} />
+            </label>
+          </div>
+        </details>
         {!project && (
           <>
             <label>
@@ -161,49 +203,51 @@ export function ProjectDialog({ project, clientId, templateId, onClose, onDone }
   );
 }
 
-export function TaskDialog({ projectId, onClose, onDone }: DialogProps & { projectId: string | null | undefined }) {
-  const { user, who, projects } = useApp();
-  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+export function TaskDialog({ projectId, parentId = "", dueDate: wanted, title: suggested, onClose, onDone }: DialogProps & { projectId: string | null | undefined; parentId?: string; dueDate?: string; title?: string }) {
+  const app = useApp();
+  const { user, projects, tasks } = app;
+  const parent = tasks.find((task) => task.id === parentId);
+  const [assigneeIds, setAssigneeIds] = useState<string[]>(parent?.employeeIds ?? []);
   const isPrivate = projectId === null;
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     const title = field(form, "title");
     const assignedDate = field(form, "assignedDate");
     const dueDate = field(form, "dueDate");
     if (!title) throw new Error("Add a task name.");
-    if (!isPrivate && !assigneeIds.length) throw new Error("Choose who does this task.");
     if (assignedDate && dueDate && dueDate < assignedDate) throw new Error("The due date is before the start date.");
     const repeat = field(form, "repeat") as Repeat;
     if (repeat && !dueDate) throw new Error("A repeating task needs a due date.");
-    const id = newId();
+    const estimate = readMinutes(field(form, "estimate"));
+    if (estimate === null) throw new Error("Write the estimate like 2h 30m.");
     const steps = field(form, "subtasks").split("\n").map((line) => line.trim().slice(0, 200)).filter(Boolean).slice(0, 50);
-    await createTasks(who, [
-      {
-        id,
+    await addTasks(app, [
+      newTask(app, {
         title,
         description: field(form, "description"),
         assignedDate,
         dueDate,
         employeeIds: isPrivate ? [user.id] : assigneeIds,
-        createdBy: user.id,
-        status: "assigned",
         priority: field(form, "priority") as TaskPriority,
         projectId: isPrivate ? "" : field(form, "projectId"),
-        sectionId: "",
+        sectionId: parent?.sectionId ?? "",
+        parentId,
+        type: field(form, "type") as TaskType,
+        estimate,
+        points: Number(form.get("points") || 0),
         isPrivate,
-        createdAt: Date.now(),
         tags: readTags(field(form, "tags")),
         subtasks: steps.map((step) => ({ id: newId(), title: step, done: false })),
         repeat,
         needsApproval: form.get("needsApproval") === "on",
-      },
+      }),
     ]);
     onDone(isPrivate ? "Private task added." : "Task added.");
   }, "Could not create the task.");
   const active = projects.filter((item) => !item.archived || item.id === projectId);
   return (
-    <Modal title={isPrivate ? "New private task" : "New task"} subtitle={isPrivate ? "Only you will see it." : undefined} onClose={onClose} className="wide">
+    <Modal title={parent ? "New subtask" : isPrivate ? "New private task" : "New task"} subtitle={parent ? `Under ${parent.title}` : isPrivate ? "Only you will see it." : undefined} onClose={onClose} className="wide">
       <form className="stack" onSubmit={onSubmit}>
-        <input name="title" placeholder="Task name" aria-label="Task name" maxLength={200} required />
+        <input name="title" placeholder="Task name" aria-label="Task name" defaultValue={suggested} maxLength={200} required />
         {!isPrivate && !active.length && <div className="banner error">Create a project first, then add tasks to it.</div>}
         <div className="form-grid">
           {!isPrivate && (
@@ -224,18 +268,34 @@ export function TaskDialog({ projectId, onClose, onDone }: DialogProps & { proje
           <label>
             Priority
             <select name="priority" defaultValue="medium">
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
+              <PriorityOptions />
             </select>
           </label>
           <label>
             Start date
-            <input name="assignedDate" type="date" defaultValue={today()} />
+            <input name="assignedDate" type="date" defaultValue={wanted && wanted < today() ? wanted : today()} />
           </label>
           <label>
             Due date
-            <input name="dueDate" type="date" />
+            <input name="dueDate" type="date" defaultValue={wanted} />
+          </label>
+          <label>
+            Type
+            <select name="type" defaultValue="task">
+              {TYPES.map((type) => (
+                <option value={type.value} key={type.value}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Estimate
+            <input name="estimate" placeholder="2h 30m" maxLength={20} />
+          </label>
+          <label>
+            Points
+            <input name="points" type="number" min={0} max={1000} step="any" />
           </label>
           <label>
             Repeat
@@ -253,7 +313,7 @@ export function TaskDialog({ projectId, onClose, onDone }: DialogProps & { proje
           </label>
         </div>
         <RichEditor name="description" placeholder="Details" rows={4} maxLength={10000} />
-        <textarea name="subtasks" placeholder="Subtasks, one per line" aria-label="Subtasks, one per line" rows={3} maxLength={10000} />
+        <textarea name="subtasks" placeholder="Checklist, one step per line" aria-label="Checklist, one step per line" rows={3} maxLength={10000} />
         {!isPrivate && (
           <>
             <AssigneePicker selectedIds={assigneeIds} setSelectedIds={setAssigneeIds} />
@@ -302,7 +362,7 @@ export function MessageDialog({ title, phone: known, text: draft, onClose }: { t
 }
 
 export function SearchDialog({ onClose }: { onClose: () => void }) {
-  const { who, tasks, projects, clients, openTask } = useApp();
+  const { who, tasks, projects, clients, spaces, openTask } = useApp();
   const { data: articles } = useWatch<Article[]>((onData, onError) => watchArticles(who.ws, onData, onError), "articles");
   const [text, setText] = useState("");
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
@@ -310,12 +370,13 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const page = (route: Partial<Route>) => () => go(route);
   const results = words.length
     ? [
+        ...spaces.filter((item) => matches(item.name)).map((item) => ({ id: item.id, kind: "Space", name: item.name, open: page({ page: "space", id: item.id }) })),
         ...projects.filter((item) => matches(`${item.name} ${item.clientName ?? ""}`)).map((item) => ({ id: item.id, kind: "Project", name: item.name, open: page({ page: "project", id: item.id }) })),
         ...clients
           .filter((item) => matches([item.name, item.contactName, item.email, item.phone, ...item.fields.map((row) => `${row.label} ${row.value}`)].join(" ")))
           .map((item) => ({ id: item.id, kind: "Client", name: item.name, open: page({ page: "client", id: item.id }) })),
-        ...tasks.filter((item) => matches(`${item.title} ${(item.tags ?? []).join(" ")}`)).map((item) => ({ id: item.id, kind: "Task", name: item.title, open: () => openTask(item.id) })),
-        ...(articles ?? []).filter((item) => matches(`${item.title} ${item.body}`)).map((item) => ({ id: item.id, kind: "Article", name: item.title, open: page({ page: "article", id: item.id }) })),
+        ...tasks.filter((item) => matches(`${item.title} ${(item.tags ?? []).join(" ")} #${item.id.slice(0, 8)}`)).map((item) => ({ id: item.id, kind: "Task", name: item.title, open: () => openTask(item.id) })),
+        ...(articles ?? []).filter((item) => matches(`${item.title} ${item.body}`)).map((item) => ({ id: item.id, kind: "Doc", name: item.title, open: page({ page: "article", id: item.id }) })),
       ].slice(0, 30)
     : [];
   const pick = (result?: (typeof results)[number]) => {
