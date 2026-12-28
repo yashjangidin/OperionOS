@@ -88,6 +88,7 @@ export function useDesktopAlerts(userId: string, list: Nudge[], notices: Notice[
   }, []);
   useEffect(() => {
     if (!on) return;
+    const helped = document.documentElement.dataset.extension === "on"; // our browser extension announces reminders and messages
     let told: { days: Record<string, string>; notice?: number } = { days: {} };
     try {
       told = { ...told, ...JSON.parse(read(TOLD + userId) ?? "{}") };
@@ -110,8 +111,9 @@ export function useDesktopAlerts(userId: string, list: Nudge[], notices: Notice[
     const alone = news.filter((item) => item.reminderId);
     const rest = news.filter((item) => !item.reminderId);
     // One by one when there are few; a pile becomes a single summary.
-    for (const item of [...alone, ...(rest.length <= 2 ? rest : [])]) void tell(item.title, reason(item), item.id, place(item), item.level === 3);
+    for (const item of [...(helped ? [] : alone), ...(rest.length <= 2 ? rest : [])]) void tell(item.title, reason(item), item.id, place(item), item.level === 3);
     if (rest.length > 2) void tell(sumUp(rest), rest.slice(0, 3).map((item) => `${item.title}: ${reason(item)}`).join("\n"), "summary", "#/home", rest[0].level === 3);
+    if (helped) return;
     if (mail.length <= 2) for (const item of mail) void tell(nameOf(item.from), item.text, `notice/${item.id}`, item.taskId ? routeHash({ page: "inbox", task: item.taskId }) : "#/inbox");
     else void tell(plural(mail.length, "new message"), mail.slice(0, 3).map((item) => `${nameOf(item.from)} ${item.text}`).join("\n"), "messages", "#/inbox");
   });

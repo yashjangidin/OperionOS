@@ -18,6 +18,7 @@ export default function Settings() {
         <Profile />
         <Password />
         <Alerts />
+        <Extension />
         {owner && <Company />}
         {owner && <Export />}
       </div>
@@ -76,7 +77,7 @@ function Alerts() {
         </label>
         <label className="check">
           <input type="checkbox" checked={prefs.sounds !== false} onChange={(event) => run(savePrefs(who, { sounds: event.target.checked }), event.target.checked ? "Sounds are on." : "Sounds are off.")} />
-          Sounds for new tasks and reminders
+          Sounds for new tasks, reminders and the watcher
         </label>
         <label className="check">
           <input type="checkbox" checked={prefs.watcher !== false} onChange={(event) => run(savePrefs(who, { watcher: event.target.checked }), event.target.checked ? "He is watching." : "He is gone.")} />
@@ -96,6 +97,34 @@ function Alerts() {
             Hear reminder
           </button>
         </div>
+      </div>
+    </section>
+  );
+}
+
+function Extension() {
+  const [state] = useState(() => document.documentElement.dataset.extension);
+  if (navigator.maxTouchPoints > 0 && window.innerWidth <= 820) return null; // phones cannot install one
+  return (
+    <section className="card">
+      <h3>Browser extension</h3>
+      <div className="stack">
+        <p>For Chrome and Edge. Reminders and messages arrive even when OperionOS is closed, as long as the browser runs. A click on the icon shows what is left and adds a task or a reminder from any page.</p>
+        {state ? (
+          <p role="status">{state === "on" ? "It is installed and signed in." : "It is installed. Click its icon next to the address bar and sign in."}</p>
+        ) : (
+          <ol className="steps">
+            <li>Download the file and unpack it: right-click it, then Extract all. Keep the folder, the browser needs it.</li>
+            <li>
+              Open <strong>chrome://extensions</strong> in Chrome, or <strong>edge://extensions</strong> in Edge.
+            </li>
+            <li>Switch on Developer mode, press Load unpacked and choose the folder OperionOS-extension.</li>
+            <li>Click the puzzle icon, pin OperionOS, open it and sign in.</li>
+          </ol>
+        )}
+        <a className={state ? "secondary-button" : "primary-button"} href="/operionos-extension.zip" download>
+          {state ? "Download the newest version" : "Download the extension"}
+        </a>
       </div>
     </section>
   );

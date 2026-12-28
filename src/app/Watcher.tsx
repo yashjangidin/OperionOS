@@ -2,8 +2,9 @@
 // Typing "doom" outside a field calls it.
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "./AppContext";
-import { useLook } from "./Helper";
+import { useLook } from "./Mascot";
 import { watched } from "./remind";
+import { dread } from "./sound";
 import { plural, today } from "./utils";
 
 const SPOTS = ["right", "edge", "left"] as const;
@@ -16,6 +17,8 @@ export function Watcher() {
   const { user, manager, tasks, prefs } = useApp();
   const [visit, setVisit] = useState<{ spot: (typeof SPOTS)[number]; leaving: boolean } | null>(null);
   const off = prefs.watcher === false;
+  const loud = useRef(true);
+  loud.current = prefs.sounds !== false;
   const figure = useRef<SVGSVGElement>(null);
   useLook(figure, Boolean(visit));
 
@@ -34,6 +37,7 @@ export function Watcher() {
     };
     const come = () => {
       if (busy()) return wait(come, 30_000);
+      if (loud.current) dread();
       setVisit({ spot: SPOTS[turn++ % SPOTS.length], leaving: false });
       return wait(leave, STAYS);
     };
@@ -59,8 +63,10 @@ export function Watcher() {
   if (!visit || off) return null;
   const open = watched(tasks, user.id, manager).filter((task) => task.dueDate <= today());
   const late = open.filter((task) => task.dueDate < today()).length;
-  const line = late ? `${plural(late, "late task")}. I see everything.` : open.length ? `${plural(open.length, "task")} left today. I am watching.` : "Nothing is late. For now.";
+  const line = late ? `${plural(late, "late task")}. I see everything.` : open.length ? `${plural(open.length, "task")} left. Time is running out.` : "Nothing is late. Yet.";
   return (
+    <>
+      <div className={`watcher-dark ${visit.leaving ? "leaving" : ""}`} aria-hidden="true" />
     <div className={`watcher ${visit.spot} ${visit.leaving ? "leaving" : ""}`} aria-hidden="true">
       <p>{line}</p>
       <svg ref={figure} viewBox="0 0 260 270" fill="none" strokeLinecap="round" strokeLinejoin="round">
@@ -93,8 +99,8 @@ export function Watcher() {
             <stop offset="1" stopColor="#137247" stopOpacity="0" />
           </radialGradient>
           <radialGradient id="w-glow">
-            <stop offset="0" stopColor="#a66bff" stopOpacity="0.9" />
-            <stop offset="1" stopColor="#a66bff" stopOpacity="0" />
+            <stop offset="0" stopColor="#e0302d" stopOpacity="1" />
+            <stop offset="1" stopColor="#e0302d" stopOpacity="0" />
           </radialGradient>
           <pattern id="w-plates" width="17" height="15" patternUnits="userSpaceOnUse" patternTransform="skewY(-4)">
             <rect width="17" height="15" fill="#071a12" />
@@ -147,9 +153,9 @@ export function Watcher() {
             <path d="M107 72l19 5-3 7q-9 1-14-5ZM153 72l-19 5 3 7q9 1 14-5Z" fill="#030806" />
             <path d="M107 64c6-8 14-11 23-11s17 3 23 11c2 18-1 34-9 44l-14 10-14-10c-8-10-11-26-9-44Z" fill="url(#w-shade)" />
             <g className="w-eyes">
-              <circle cx="117" cy="79" r="9" fill="url(#w-glow)" />
-              <circle cx="143" cy="79" r="9" fill="url(#w-glow)" />
-              <path d="M112.5 77.5l9 2.6M147.5 77.5l-9 2.6" stroke="#ead9ff" strokeWidth="2.6" />
+              <circle cx="117" cy="79" r="11" fill="url(#w-glow)" />
+              <circle cx="143" cy="79" r="11" fill="url(#w-glow)" />
+              <path d="M112.5 77.5l9 2.6M147.5 77.5l-9 2.6" stroke="#ffe1de" strokeWidth="2.6" />
             </g>
             {/* light along the hood, and its folds */}
             <path d="M126 9C97 17 86 48 86 76c0 17-5 27-12 36" stroke="#8fd1b0" strokeOpacity="0.85" strokeWidth="2" />
@@ -160,5 +166,6 @@ export function Watcher() {
         <ellipse className="w-fog c" cx="190" cy="252" rx="96" ry="30" fill="url(#w-fog)" />
       </svg>
     </div>
+    </>
   );
 }

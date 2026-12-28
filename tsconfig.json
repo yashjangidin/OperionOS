@@ -19,7 +19,7 @@
     "allowImportingTsExtensions": true,
     "jsx": "react-jsx"
   },
-  "include": ["src"],
+  "include": ["src", "extension"],
   "exclude": ["src/**/*.test.ts"],
   "references": []
 }

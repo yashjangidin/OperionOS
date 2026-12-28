@@ -6,7 +6,7 @@ import { finishReminder } from "./actions";
 import { turnAlerts } from "./alerts";
 import { useApp } from "./AppContext";
 import type { DialogProps } from "./Dialogs";
-import { Mascot } from "./Helper";
+import { Mascot } from "./Mascot";
 import { dueWords, isAsk, leftOf, leftToday, quickTimes, readReminder, whenText } from "./remind";
 import { go } from "./route";
 import { chime } from "./sound";

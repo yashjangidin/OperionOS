@@ -311,6 +311,7 @@ a.item-card:hover { background: var(--soft); transform: translateY(-2px); }
 .item-card strong, .item-card small { overflow-wrap: anywhere; }
 .item-card summary { cursor: pointer; font-weight: 600; }
 .item-card ol { padding: 8px 0 0 20px; list-style: decimal; }
+.card .steps { display: grid; gap: 8px; padding-left: 20px; list-style: decimal; }
 .item-card .page-actions { margin-top: auto; padding-top: 6px; }
 .onboarding > * + * { margin-top: 12px; }
 .onboarding .panel-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; }
@@ -456,7 +457,7 @@ a.item-card:hover { background: var(--soft); transform: translateY(-2px); }
 @keyframes doom-burn { from { transform: scale(0.94, 0.72); } to { transform: scale(1.04, 1.12); } }
 
 /* The watcher. Presses go through him. */
-.watcher { position: fixed; z-index: 11; bottom: -6px; width: 250px; pointer-events: none; animation: watcher-come 1.6s var(--ease) both; }
+.watcher { position: fixed; z-index: 22; bottom: -6px; width: 250px; pointer-events: none; animation: watcher-come 1.6s var(--ease) both; }
 .watcher.right { right: 110px; }
 .watcher.left { left: 270px; }
 .watcher.edge { right: -112px; bottom: 26%; rotate: -14deg; }
@@ -464,9 +465,15 @@ a.item-card:hover { background: var(--soft); transform: translateY(-2px); }
 .watcher svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 10px 26px rgb(6 17 12 / 0.5)); }
 .watcher p { width: max-content; max-width: 210px; margin: 0 auto 8px; padding: 9px 15px; color: #fff; font-family: var(--serif); font-size: 15px; font-weight: 700; line-height: 1.35; font-feature-settings: "lnum"; background: var(--forest); border: 1.5px solid var(--green); border-radius: 18px 18px 18px 5px; animation: fade 0.6s 1.5s both; }
 .watcher.edge p { margin-left: -40px; rotate: 14deg; }
+/* The room goes dark around him, slowly and without flashes. */
+.watcher-dark { position: fixed; z-index: 21; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 45%, transparent 18%, rgb(3 8 6 / 0.55) 68%, rgb(3 8 6 / 0.88)); animation: fade 2.2s ease-out both; }
+.watcher-dark.leaving { opacity: 0; transition: opacity 1s; animation: none; }
+.watcher svg { animation: w-near 9s ease-in both; transform-origin: 50% 100%; }
+.watcher.edge svg { transform-origin: 100% 60%; }
 .w-body { animation: w-breathe 4s ease-in-out infinite; }
 .w-head { transform: var(--look, none); transform-origin: 130px 110px; transition: transform 0.35s ease-out; }
 .w-eyes { transform: var(--look, none); animation: w-eyes 5s infinite; }
+.w-eyes circle { transform-box: fill-box; transform-origin: center; animation: w-glare 1.36s 1.3s ease-in-out infinite alternate; }
 .w-cape { transform-origin: 130px 105px; animation: w-cape 3.6s ease-in-out infinite alternate; }
 .w-cape.right { animation-duration: 3s; animation-direction: alternate-reverse; }
 .w-fog { animation: w-fog 6s ease-in-out infinite alternate; }
@@ -474,6 +481,8 @@ a.item-card:hover { background: var(--soft); transform: translateY(-2px); }
 .w-fog.c { animation-duration: 5.2s; }
 @keyframes watcher-come { from { opacity: 0; transform: translateY(75%); filter: blur(9px); } 45% { filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes watcher-go { to { opacity: 0; transform: translateY(16%) scale(1.09); filter: blur(12px); } }
+@keyframes w-near { 25% { transform: none; } to { transform: scale(1.32); } }
+@keyframes w-glare { from { transform: scale(0.7); opacity: 0.5; } to { transform: scale(1.7); opacity: 1; } }
 @keyframes w-breathe { 50% { transform: translateY(-1.5px); } }
 @keyframes w-cape { from { transform: skewX(-2.5deg); } to { transform: skewX(4deg) scaleX(1.05); } }
 @keyframes w-eyes { 0%, 90%, 100% { opacity: 1; } 94% { opacity: 0.1; } 97% { opacity: 1; } 98.5% { opacity: 0.4; } }

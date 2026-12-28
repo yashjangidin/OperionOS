@@ -3,9 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=22.2" },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc.json && vite build --configLoader runner --emptyOutDir false",
+    "build": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc.json && vite build --configLoader runner --emptyOutDir false && node tools/extension.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "practice": "node tools/emulators.mjs auth,firestore \"node tools/practice.mjs\"",
     "test": "node src/app/utils.test.ts && node src/app/work.test.ts && node src/app/load.test.ts && node tools/migrate.test.mjs",
@@ -22,6 +23,7 @@
     "vite": "^7.1.1"
   },
   "devDependencies": {
+    "@types/chrome": "^0.3.10",
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7"
   }
