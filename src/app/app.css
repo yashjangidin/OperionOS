@@ -564,22 +564,29 @@ a.item-card:hover { background: var(--soft); transform: translateY(-2px); }
 .quick-task select { width: auto; min-height: 30px; padding-block: 2px; font-size: 13px; border-radius: 99px; }
 .mascot { display: block; overflow: visible; }
 .m-shadow { fill: rgb(6 17 12 / 0.22); }
-.m-head { fill: var(--forest); stroke: var(--line); stroke-width: 1.5; }
-.m-face { fill: #fff; }
-.m-tick { stroke: var(--purple); stroke-width: 5.5; }
-.m-arm, .m-foot { stroke: var(--line); stroke-width: 4.5; }
-.m-cheek { stroke: var(--purple); stroke-width: 3; }
-.m-line { stroke: var(--charcoal); stroke-width: 2.6; }
-.m-line.full { fill: var(--crimson); }
-.m-eyes { fill: var(--charcoal); transform: var(--look, none); transition: transform 0.12s ease-out; }
-.m-blink { transform-origin: 36px 40px; animation: blink 5s infinite; }
+/* His own colours, the same in both themes. */
+.m-cape { fill: #0b3222; stroke: #1b6a47; stroke-width: 1; transform-origin: 36px 42px; animation: m-sway 3.4s ease-in-out infinite alternate; }
+.m-coat { fill: #071a12; }
+.m-plate { fill: #137247; }
+.m-arm { stroke: #7d9c8f; stroke-width: 5; }
+.m-iron { fill: #b7cfc4; stroke: #06110c; stroke-width: 0.8; }
+.m-side { fill: #06110c; opacity: 0.42; }
+.m-hood { fill: #137247; stroke: #2f8a61; stroke-width: 1; }
+.m-fold { stroke: #8fd1b0; stroke-width: 1.6; }
+.m-dark { fill: #030806; }
+.m-seam { stroke: #06110c; stroke-width: 1; opacity: 0.7; }
+.m-mouth { stroke: #06110c; stroke-width: 1.8; }
+.m-clasp { fill: var(--charcoal); stroke: #cfe2d9; stroke-width: 1.2; }
+.m-tick { stroke: var(--purple); stroke-width: 1.8; }
+.m-eyes { stroke: #c79fff; stroke-width: 2.6; filter: drop-shadow(0 0 2.5px var(--purple)); transform: var(--look, none); transition: transform 0.12s ease-out; }
+.mascot.urgent .m-eyes { stroke: #ff9b99; filter: drop-shadow(0 0 3px var(--crimson)); }
+.m-blink { transform-origin: 36px 38px; animation: blink 5s infinite; }
 .m-all { transform-origin: 36px 70px; animation: breathe 3.6s ease-in-out infinite; }
-.m-tick { transform-origin: 35px 17px; animation: wiggle 7s ease-in-out infinite; }
-.m-arm.right { transform-origin: 60px 47px; }
-.m-arm.left { transform-origin: 12px 47px; }
+.m-arm.right { transform-origin: 56px 54px; }
+.m-arm.left { transform-origin: 16px 54px; }
 .helper-button:hover .m-arm.right { animation: wave 0.5s ease-in-out infinite alternate; }
 .mascot.urgent .m-all { animation: worry 4s ease-in-out infinite; }
-.mascot.alert .m-tick, .mascot.urgent .m-tick { animation-duration: 2.4s; }
+.mascot:is(.alert, .urgent) .m-cape { animation-duration: 1.8s; }
 .mascot.cheer .m-all { animation: jump 0.55s var(--ease) infinite alternate; }
 .mascot.cheer .m-arm.right { animation: wave 0.3s ease-in-out infinite alternate; }
 .mascot.cheer .m-arm.left { animation: wave-left 0.3s ease-in-out infinite alternate; }
@@ -1204,7 +1211,7 @@ details[open] > summary { margin-bottom: 10px; }
 @keyframes draw { from { stroke-dashoffset: 120; } }
 @keyframes blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(0.08); } }
 @keyframes breathe { 50% { transform: scale(1.02, 0.975); } }
-@keyframes wiggle { 0%, 82%, 100% { transform: none; } 87% { transform: rotate(-9deg); } 93% { transform: rotate(8deg); } }
+@keyframes m-sway { from { transform: skewX(-3deg); } to { transform: skewX(4deg); } }
 @keyframes worry { 0%, 80%, 100% { transform: none; } 83%, 89%, 95% { transform: rotate(-4deg); } 86%, 92% { transform: rotate(4deg); } }
 @keyframes wave { from { transform: rotate(6deg); } to { transform: rotate(-28deg); } }
 @keyframes wave-left { from { transform: rotate(-6deg); } to { transform: rotate(28deg); } }
