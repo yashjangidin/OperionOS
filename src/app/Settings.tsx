@@ -118,7 +118,7 @@ function Extension() {
             <li>
               Open <strong>chrome://extensions</strong> in Chrome, or <strong>edge://extensions</strong> in Edge.
             </li>
-            <li>Switch on Developer mode, press Load unpacked and choose the folder OperionOS-extension.</li>
+            <li>Switch on Developer mode, press Load unpacked and choose that folder.</li>
             <li>Click the puzzle icon, pin OperionOS, open it and sign in.</li>
           </ol>
         )}

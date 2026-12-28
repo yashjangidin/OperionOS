@@ -1,4 +1,5 @@
-// Builds the browser extension and packs it as dist/operionos-extension.zip, which the website offers in Settings.
+// Builds the browser extension and packs it as dist/operionos-extension.zip, which the website offers in Settings
+// and the Chrome Web Store takes as it is.
 // `node tools/extension.mjs practice` builds the one for the practice company, without the zip.
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -16,7 +17,7 @@ const parts = [];
 const index = [];
 let at = 0;
 for (const file of files(from)) {
-  const name = Buffer.from(`OperionOS-extension/${relative(from, file).replaceAll("\\", "/")}`);
+  const name = Buffer.from(relative(from, file).replaceAll("\\", "/"));
   const data = readFileSync(file);
   const packed = deflateRawSync(data);
   // Version, flags, method, time, date (1 Jan 2026), checksum, sizes, length of the name: the same in both headers.
