@@ -232,7 +232,7 @@ export function Cell({ task, column }: { task: Task; column: Column }) {
   if (column.field) return <FieldInput field={column.field} task={task} disabled={!canChangeStatus(user, task, workspace.employerId)} />;
   switch (column.id) {
     case "people":
-      return <PeoplePick label={`People on ${task.title}`} ids={task.employeeIds} disabled={locked || task.isPrivate} onChange={(employeeIds) => saveTask(task, { employeeIds })} />;
+      return <PeoplePick label={`People on ${task.title}`} ids={task.employeeIds} disabled={locked || task.isPrivate || user.role === "employee"} onChange={(employeeIds) => saveTask(task, { employeeIds })} />;
     case "priority":
       return <PriorityPick task={task} disabled={locked} />;
     case "due":

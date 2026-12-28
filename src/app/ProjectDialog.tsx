@@ -6,12 +6,14 @@ import { FILE_TYPES, readLink, readUpload } from "./files";
 import { serviceName } from "./questions.ts";
 import { go } from "./route";
 import { STARTER_TEMPLATES } from "./starterTemplates";
+import { useTeam } from "./pickers";
 import type { Client, Project, Template } from "./types";
 import { Modal, useSubmit, useWatch } from "./ui";
 import { COLORS, editedFields, field, newId, plural, tasksFromTemplate, today } from "./utils";
 
 export function ProjectDialog({ project, clientId, templateId, spaceId, onClose, onDone }: DialogProps & { project?: Project; clientId?: string; templateId?: string; spaceId?: string }) {
-  const { who, user, members, projects, clients, spaces } = useApp();
+  const { who, user, projects, clients, spaces } = useApp();
+  const team = useTeam();
   const place = `${project?.spaceId ?? spaceId ?? ""}/${project?.folderId ?? ""}`;
   const { data: saved } = useWatch<Template[]>((onData, onError) => watchTemplates(who.ws, onData, onError), "templates");
   const templates = [...STARTER_TEMPLATES, ...(saved ?? [])];
@@ -158,14 +160,11 @@ export function ProjectDialog({ project, clientId, templateId, spaceId, onClose,
                 <label>
                   Give all tasks to
                   <select name="employeeId" defaultValue={user.id}>
-                    <option value={user.id}>{user.name}</option>
-                    {members
-                      .filter((member) => member.id !== user.id)
-                      .map((member) => (
-                        <option value={member.id} key={member.id}>
-                          {member.name}
-                        </option>
-                      ))}
+                    {team.map((member) => (
+                      <option value={member.id} key={member.id}>
+                        {member.name}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>

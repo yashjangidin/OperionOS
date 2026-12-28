@@ -209,7 +209,7 @@ service cloud.firestore {
           (ownPrivate(resource.data) && request.resource.data.employeeIds == [uid()]) ||
           (resource.data.isPrivate == false && (
             isOwner(ws) ||
-            (isManager(ws) && !(workspace(ws).employerId in resource.data.employeeIds)) ||
+            (isManager(ws) && (resource.data.createdBy == uid() || !(workspace(ws).employerId in resource.data.employeeIds))) || // the owner's work is theirs, except what an admin gave them
             workerChange() ||
             ownWork() ||
             (request.resource.data.get('autoId', '') != '' && automated(request.resource.data))

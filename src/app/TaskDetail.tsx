@@ -277,7 +277,7 @@ export function TaskDetail({ task, onClose }: { task: Task; onClose: () => void 
                   </span>
                 ))}
                 {!task.employeeIds.length && <span className="muted">Nobody has this task yet.</span>}
-                {canEdit && (
+                {canEdit && manager && (
                   <button className="link-button" type="button" aria-expanded={assigneesOpen} onClick={() => setAssigneesOpen((value) => !value)}>
                     {assigneesOpen ? "Done" : "Change people"}
                   </button>

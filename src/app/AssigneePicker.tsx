@@ -1,11 +1,12 @@
 import type { DragEvent } from "react";
 import { useApp } from "./AppContext";
+import { useTeam } from "./pickers";
 import type { Member } from "./types";
 import { Avatar } from "./ui";
 
 export function AssigneePicker({ selectedIds, setSelectedIds }: { selectedIds: string[]; setSelectedIds: (ids: string[]) => void }) {
-  const { user, members, lookup, nameOf } = useApp();
-  const active = [user, ...members.filter((member) => member.id !== user.id)];
+  const { lookup, nameOf } = useApp();
+  const active = useTeam();
   // Someone who left the team is still on their old tasks and must be removable.
   const left = selectedIds.filter((id) => !active.some((person) => person.id === id)).map((id) => lookup.get(id) ?? ({ id, name: nameOf(id), designation: "" } as Member));
   const people = [...active, ...left];
@@ -48,13 +49,13 @@ export function AssigneePicker({ selectedIds, setSelectedIds }: { selectedIds: s
     <div className="assignee-drag-picker">
       <div className="assignee-drag-zone" onDragOver={(event) => event.preventDefault()} onDrop={(event) => drop(event, false)}>
         <div className="assignee-zone-head">
-          <strong>Employees</strong>
+          <strong>Team</strong>
           <small>Drag to assign</small>
         </div>
         {available.length ? (
           available.map((person) => tile(person, false))
         ) : (
-          <p className="assignee-zone-empty">All employees selected</p>
+          <p className="assignee-zone-empty">Everyone selected</p>
         )}
       </div>
       <div
@@ -66,7 +67,7 @@ export function AssigneePicker({ selectedIds, setSelectedIds }: { selectedIds: s
           <strong>Assigned</strong>
           <small>{selected.length} selected</small>
         </div>
-        {selected.length ? selected.map((person) => tile(person, true)) : <p className="assignee-zone-empty">Drop employees here</p>}
+        {selected.length ? selected.map((person) => tile(person, true)) : <p className="assignee-zone-empty">Drop people here</p>}
       </div>
     </div>
   );

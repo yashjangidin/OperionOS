@@ -105,7 +105,7 @@ export const isOwnTask = (user: Member, task: Task) => task.createdBy === user.i
 export function canEditTask(user: Member, task: Task, employerId: string) {
   if (task.isPrivate) return task.createdBy === user.id;
   if (user.role === "employer") return true;
-  if (user.role === "admin") return !task.employeeIds.includes(employerId);
+  if (user.role === "admin") return task.createdBy === user.id || !task.employeeIds.includes(employerId); // what they gave the owner stays theirs to correct
   return isOwnTask(user, task);
 }
 // The person doing the work: status, checklist and custom fields only. Approved work can only be reopened by a manager.

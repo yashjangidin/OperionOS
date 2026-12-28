@@ -40,6 +40,7 @@ const can = (user: Member, t: Task) => [canEditTask(user, t, "boss"), canChangeS
 assert.deepEqual(can(boss, shared), [true, true]);
 assert.deepEqual(can(admin, shared), [true, true]); // into the trash; only the owner empties it
 assert.deepEqual(can(admin, owners), [false, false]);
+assert.deepEqual(can(admin, { ...owners, createdBy: "adm" }), [true, true]); // a task the admin gave the owner
 assert.deepEqual(can(emp, shared), [false, true]);
 assert.deepEqual(can(other, shared), [false, false]);
 assert.deepEqual(can(emp, secret), [true, true]);
