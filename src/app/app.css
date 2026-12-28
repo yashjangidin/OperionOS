@@ -1151,7 +1151,8 @@ details[open] > summary { margin-bottom: 10px; }
   .view-pick { min-height: 46px; margin-bottom: 12px; font-weight: 600; border-color: var(--line); border-radius: 99px; }
   .calendar-toolbar { justify-content: flex-start; padding: 12px; }
   .calendar-month, .calendar-tools { display: contents; }
-  .calendar-month strong { flex-basis: 100%; order: -1; margin: 0; }
+  .calendar-month strong, .calendar-toolbar > .check { flex-basis: 100%; }
+  .calendar-month strong { order: -1; margin: 0; }
   .gantt h4, .gantt section > p { padding: 12px; }
   .axis strong > .axis-month { left: 8px; }
   .month-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
