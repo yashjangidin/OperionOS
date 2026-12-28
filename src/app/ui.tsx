@@ -56,7 +56,6 @@ export function useDialog(onClose: () => void) {
     if (!card) return undefined;
     const before = document.activeElement as HTMLElement | null;
     openDialogs.push(card);
-    document.body.style.overflow = "hidden";
     if (!card.contains(document.activeElement)) (card.querySelector<HTMLElement>("input:not([type=file]), textarea, select") ?? card).focus();
     const keys = (event: KeyboardEvent) => {
       if (openDialogs[openDialogs.length - 1] !== card) return;
@@ -81,7 +80,6 @@ export function useDialog(onClose: () => void) {
       card.removeEventListener("reset", cleared);
       document.removeEventListener("keydown", keys);
       openDialogs.splice(openDialogs.indexOf(card), 1);
-      if (!openDialogs.length) document.body.style.overflow = "";
       before?.focus();
     };
   }, []);

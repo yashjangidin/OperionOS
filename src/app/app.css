@@ -64,6 +64,10 @@
 
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--side-green) transparent; }
 body { min-width: 320px; margin: 0; }
+/* The page stands still behind an open dialog (and behind the phone menu, see below). Only here, on html: on body it would break the sticky top bar. */
+html { scrollbar-gutter: stable; }
+html:has([aria-modal="true"]) { overflow: hidden; }
+.modal-backdrop, .task-detail-content, .sidebar, .sidebar-scroll, .helper-list, .chat-messages, .chat-list nav, .assignee-drag-zone, .mention-list { overscroll-behavior: contain; }
 h1, h2, h3, h4, p { margin: 0; overflow-wrap: anywhere; }
 h1, h2, h3, .serif {
   font-family: var(--serif);
@@ -1101,6 +1105,7 @@ details[open] > summary { margin-bottom: 10px; }
     transition: transform 0.2s var(--ease), visibility 0.2s;
   }
   .menu-open .sidebar { visibility: visible; transform: none; }
+  html:has(.menu-open) { overflow: hidden; }
   .sidebar-nav-item, .sidebar-project { min-height: 44px; }
   .sidebar-scroll { flex: none; overflow: visible; }
   .tree-head { min-height: 42px; }
@@ -1141,7 +1146,7 @@ details[open] > summary { margin-bottom: 10px; }
   .field-rows li > button { grid-row: 1; grid-column: 2; }
   .timer-chip span { display: none; }
   .timer-chip { padding-left: 12px; }
-  .menu-open .menu-shade { position: fixed; z-index: 25; inset: 0; display: block; background: rgb(6 17 12 / 0.62); }
+  .menu-open .menu-shade { touch-action: none; position: fixed; z-index: 25; inset: 0; display: block; background: rgb(6 17 12 / 0.62); }
   .phone-only { display: inline-grid; }
   .workspace-content { padding: 0 16px 92px; }
   .topbar { gap: 6px; margin: 0 -16px 22px; padding: 10px 16px; }
