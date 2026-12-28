@@ -2,7 +2,7 @@
 // programs. shortcut: nothing arrives when it is fully closed; that needs a push server.
 import { useEffect, useRef, useState } from "react";
 import { DIRECT } from "./chats";
-import { fresh, type Nudge, sumUp } from "./nudge";
+import { fresh, type Nudge, reason, sumUp } from "./nudge";
 import { parseRoute, routeHash } from "./route";
 import type { Channel, Notice, Prefs } from "./types";
 import { isoDay, plural } from "./utils";
@@ -110,8 +110,8 @@ export function useDesktopAlerts(userId: string, list: Nudge[], notices: Notice[
     const alone = news.filter((item) => item.reminderId);
     const rest = news.filter((item) => !item.reminderId);
     // One by one when there are few; a pile becomes a single summary.
-    for (const item of [...alone, ...(rest.length <= 2 ? rest : [])]) void tell(item.title, item.note, item.id, place(item), item.level === 3);
-    if (rest.length > 2) void tell(sumUp(rest), rest.slice(0, 3).map((item) => `${item.title}: ${item.note}`).join("\n"), "summary", "#/home", rest[0].level === 3);
+    for (const item of [...alone, ...(rest.length <= 2 ? rest : [])]) void tell(item.title, reason(item), item.id, place(item), item.level === 3);
+    if (rest.length > 2) void tell(sumUp(rest), rest.slice(0, 3).map((item) => `${item.title}: ${reason(item)}`).join("\n"), "summary", "#/home", rest[0].level === 3);
     if (mail.length <= 2) for (const item of mail) void tell(nameOf(item.from), item.text, `notice/${item.id}`, item.taskId ? routeHash({ page: "inbox", task: item.taskId }) : "#/inbox");
     else void tell(plural(mail.length, "new message"), mail.slice(0, 3).map((item) => `${nameOf(item.from)} ${item.text}`).join("\n"), "messages", "#/inbox");
   });

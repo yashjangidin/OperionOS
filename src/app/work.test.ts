@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { dayName, lastRead, length, preview, readersOf, unreadIn } from "./chats.ts";
 import { marks, search, taskWords } from "./find.ts";
 import { suggest, sumDay } from "./plan.ts";
-import { doneToday, fresh, nudges, sumUp, uninformed } from "./nudge.ts";
+import { doneToday, fresh, nudges, reason, sumUp, uninformed } from "./nudge.ts";
 import { readDate, readLine } from "./quick.ts";
 import type { Automation, Channel, Client, Day, Field, Member, Project, Task } from "./types.ts";
 import { addDays, addMonth, canEditTask, firstName, nextDay, nextRound, today } from "./utils.ts";
@@ -126,12 +126,12 @@ assert.throws(() => importRows([["x"]]), /Task name/);
   assert.equal(see(emp, new Date(`${today()}T17:00:00`).getTime()).find((item) => item.id === "task/now")?.level, 3); // the evening before the deadline
   const team = see(boss);
   assert.deepEqual(team.filter((item) => item.level === 3).map((item) => item.id), ["task/check"]);
-  assert.ok(team.some((item) => item.id === "task/late" && item.note === "Asha: 2 days late"));
-  assert.ok(team.some((item) => item.id === "task/nobody" && item.note.startsWith("Nobody has this")));
+  assert.ok(team.some((item) => item.id === "task/late" && item.kind === "late" && reason(item) === "2 days late. Asha"));
+  assert.ok(team.some((item) => item.id === "task/nobody" && reason(item) === "Due tomorrow. Nobody has this"));
   assert.ok(!team.some((item) => item.id === "task/secret")); // private stays private
   assert.equal(see(emp, noon, { reminders: [{ id: "r", text: "Call", at: noon - 1, taskId: "", by: "emp", createdAt: 1 }] })[0].id, "reminder/r");
   assert.ok(see(emp, noon, { timer: { taskId: "now", taskTitle: "now", projectId: "", startedAt: noon - 5 * 3_600_000 } }).some((item) => item.id === "timer"));
-  assert.equal(sumUp(see(emp)), "2 to do now, 2 for today, 1 to watch");
+  assert.equal(sumUp(see(emp)), "2 late, 2 for today, 1 to watch");
   assert.equal(doneToday(list, "emp", noon), 1);
   assert.equal(fresh(see(emp), { "task/late/3": today() }, noon).length, 4); // told once a day
   assert.equal(fresh(see(emp), {}, new Date(`${today()}T23:30:00`).getTime()).length, 0); // not at night
@@ -156,6 +156,8 @@ assert.throws(() => importRows([["x"]]), /Task name/);
   assert.deepEqual(see(boss, 12, [day]), []);
   assert.deepEqual(see(boss, 12, [{ ...day, stuck: { a: { text: "No files", at: 1 } } }]), ["stuck/a"]);
   assert.deepEqual(see(emp, 12, [{ ...day, stuck: { a: { text: "No files", at: 1 } } }]), []);
+  const blocked = nudges({ user: boss, employerId: "boss", tasks: [task("z", { dueDate: "2026-12-01", employeeIds: [] }), task("a", { dueDate: "2026-12-23" })], projects: [], reminders: [], timer: null, nameOf: () => "Asha Rao", now: at(12), days: [{ ...day, stuck: { a: { text: "No files", at: 1 } } }], members: [emp] });
+  assert.deepEqual([blocked[0].id, reason(blocked[0])], ["stuck/a", "Stuck, 1 day late. Asha: No files"]); // someone who cannot go on comes before old late work
   const client = { id: "c1", name: "Acme", status: "active" } as Client;
   const site = { id: "p", name: "Site", clientId: "c1" } as Project;
   const work = [task("x", { projectId: "p" })];
