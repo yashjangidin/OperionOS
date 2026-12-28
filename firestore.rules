@@ -56,11 +56,12 @@ service cloud.firestore {
     match /operionUserProfiles/{id} {
       allow read: if signedIn() && (id == email() || isMember(resource.data.workspaceId));
 
-      // Signing up as an owner, or the owner adding a team member.
+      // Signing up as an owner, or adding a team member. Admins add employees, only the owner makes admins.
       allow create: if signedIn() && text(request.resource.data.name, 100) && (
         (id == email() && request.resource.data.get('phone', '') is string && request.resource.data.id == uid() && request.resource.data.role == 'employer' &&
           workspace(request.resource.data.workspaceId).ownerEmail == email()) ||
-        (id != email() && request.resource.data.role in ['admin', 'employee'] && isOwner(request.resource.data.workspaceId))
+        (id != email() && request.resource.data.role in ['admin', 'employee'] && isOwner(request.resource.data.workspaceId)) ||
+        (id != email() && request.resource.data.role == 'employee' && isManager(request.resource.data.workspaceId))
       );
 
       // People may change their own name and phone. Role, access and workspace are the owner's.

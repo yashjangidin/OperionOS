@@ -53,7 +53,12 @@ await allow("owner adds admin", () => setDoc(P(boss, "admin"), profile("admin", 
 await allow("owner adds employee", () => setDoc(P(boss, "emp"), profile("emp", "employee")));
 await allow("owner adds employee 2", () => setDoc(P(boss, "emp2"), profile("emp2", "employee")));
 await deny("owner adds a second employer", () => setDoc(P(boss, "zed"), profile("zed", "employer")));
-await deny("admin adds people", () => setDoc(P(admin, "zed"), profile("zed", "employee")));
+await allow("admin adds an employee", () => setDoc(P(admin, "zed"), profile("zed", "employee")));
+await deny("admin adds an admin", () => setDoc(P(admin, "zed2"), profile("zed2", "admin")));
+await deny("admin adds an owner", () => setDoc(P(admin, "zed2"), profile("zed2", "employer")));
+await deny("admin adds someone to another company", () => setDoc(P(admin, "zed2"), profile("zed2", "employee", "other")));
+await deny("employee adds people", () => setDoc(P(emp, "zed2"), profile("zed2", "employee")));
+await deny("admin pauses someone", () => updateDoc(P(admin, "zed"), { active: false }));
 await allow("rival has own workspace", async () => {
   await setDoc(W(rival, `r-${run}`), workspace("rival", `r-${run}`));
   await setDoc(P(rival, "rival"), profile("rival", "employer", `r-${run}`));

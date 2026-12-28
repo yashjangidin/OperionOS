@@ -41,7 +41,7 @@ export default function Team({ id }: { id: string }) {
 }
 
 function List() {
-  const { who, owner, members, people, tasks, open } = useApp();
+  const { who, owner, manager, members, people, tasks, open } = useApp();
   const manage = useManage();
   const paused = people.filter((person) => person.active === false && !person.deleted && person.role !== "employer").sort((a, b) => a.name.localeCompare(b.name));
   const [date, setDate] = useState(today);
@@ -49,7 +49,7 @@ function List() {
   return (
     <>
       <PageHead title="Team" note={plural(members.length, "member")}>
-        {owner && (
+        {manager && (
           <button className="primary-button" type="button" onClick={() => open({ kind: "invite" })}>
             <UserPlus size={16} />
             Add employee
@@ -126,7 +126,7 @@ function List() {
         </section>
       )}
       <p className="muted">
-        Team: sees own tasks. Admin: sees and gives out all shared work. Only the owner can add or delete people and change access.{" "}
+        Team: sees own tasks. Admin: sees and gives out all shared work, and adds employees. Only the owner can edit or delete people and change access.{" "}
         <button className="link-button" type="button" onClick={() => go({ page: "reports" })}>
           See workload report
         </button>

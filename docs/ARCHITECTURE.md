@@ -45,7 +45,8 @@ React single-page app (Vite, TypeScript). `src/main.tsx` mounts `src/app/Workspa
 | | Owner | Admin | Employee |
 |---|---|---|---|
 | Projects, clients, templates, reports, approvals | yes | yes | no |
-| Invite, remove, change roles, company name | yes | no | no |
+| Add employees | yes | yes | no |
+| Add admins, edit, remove, change roles, company name | yes | no | no |
 | Tasks | all | all | only their own |
 | Private tasks | own only | own only | own only |
 

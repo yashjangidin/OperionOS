@@ -14,7 +14,7 @@ import { TYPES } from "./work";
 export type DialogProps = { onClose: () => void; onDone: (message: string) => void };
 
 export function InviteDialog({ onClose, onDone }: DialogProps) {
-  const { who, workspace, people, open } = useApp();
+  const { who, owner, workspace, people, open } = useApp();
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     const name = field(form, "name");
     const designation = field(form, "designation");
@@ -23,6 +23,7 @@ export function InviteDialog({ onClose, onDone }: DialogProps) {
     if (!name) throw new Error("Add a name.");
     const known = people.find((person) => person.email === email);
     if (known && known.active !== false) throw new Error(`${known.name} is already in your team.`);
+    if (known && !owner) throw new Error(`${known.name} was in the team before. Only the owner can bring them back.`);
     if (known && !known.deleted) {
       // Their login still exists, so give access back instead of making a new one.
       await updateMember(who, email, { name, designation, phone, role: "employee", active: true }, `Added ${name} back to the team`);
