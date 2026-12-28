@@ -311,8 +311,13 @@ ${from}`,
 }
 // Both open a finished mail; it goes out when the person presses send there. Gmail opens in the account `from`.
 export const mailLink = (to: string, subject: string, text: string) => `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\n/g, "\r\n"))}`;
-export const gmailLink = (from: string, to: string, subject: string, text: string) =>
-  `https://mail.google.com/mail/?authuser=${encodeURIComponent(from)}&view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+export const gmailLink = (from: string, to: string, subject: string, text: string, device = "") => {
+  const web = `https://mail.google.com/mail/?authuser=${encodeURIComponent(from)}&view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+  // A phone opens the Gmail app itself; it writes from the account last used there.
+  if (/iPhone|iPad/.test(device)) return `googlegmail://co?to=${encodeURIComponent(to)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+  if (/Android/.test(device)) return `intent:${mailLink(to, subject, text).slice(7)}#Intent;scheme=mailto;action=android.intent.action.SENDTO;package=com.google.android.gm;S.browser_fallback_url=${encodeURIComponent(web)};end`;
+  return web;
+};
 
 // Typed web address -> safe link, or "" (never javascript: and friends).
 export function safeUrl(value: string) {

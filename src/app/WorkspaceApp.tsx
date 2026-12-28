@@ -1,5 +1,6 @@
 import { AlarmClock, Building2, CheckCircle2, FolderKanban, Layers, Lock, Menu, Moon, Plus, Square, Sun, X } from "lucide-react";
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { loadAll, part } from "./load";
 import { signInWithEmail, signOutFirebase, signUpWithEmail } from "../services/firebaseAuth";
 import { createWorkspace, deleteProject, switchTimer, updateProject, watchDays, watchTask, type Who } from "../services/workspace";
 import { changeTask } from "./actions";
@@ -24,22 +25,22 @@ import { canEditTask, errorText, field, isoDay, plural } from "./utils";
 import { descendants, openBlockers } from "./work";
 
 // Loaded when first opened, so the first screen stays fast.
-const Clients = lazy(() => import("./Clients"));
-const ClientDialog = lazy(() => import("./Clients").then((module) => ({ default: module.ClientDialog })));
-const ProjectDialog = lazy(() => import("./ProjectDialog").then((module) => ({ default: module.ProjectDialog })));
-const Templates = lazy(() => import("./Templates"));
-const TemplateDialog = lazy(() => import("./Templates").then((module) => ({ default: module.TemplateDialog })));
-const Articles = lazy(() => import("./Articles"));
-const Reports = lazy(() => import("./Reports"));
-const Time = lazy(() => import("./Reports").then((module) => ({ default: module.Time })));
-const Settings = lazy(() => import("./Settings"));
-const Team = lazy(() => import("./Team"));
-const Chat = lazy(() => import("./Chat"));
-const Goals = lazy(() => import("./Goals"));
-const Dashboards = lazy(() => import("./Dashboards"));
-const Automations = lazy(() => import("./Automations"));
-const Forms = lazy(() => import("./Forms"));
-const Whiteboards = lazy(() => import("./Whiteboards"));
+const Clients = part(() => import("./Clients"));
+const ClientDialog = part(() => import("./Clients").then((module) => ({ default: module.ClientDialog })));
+const ProjectDialog = part(() => import("./ProjectDialog").then((module) => ({ default: module.ProjectDialog })));
+const Templates = part(() => import("./Templates"));
+const TemplateDialog = part(() => import("./Templates").then((module) => ({ default: module.TemplateDialog })));
+const Articles = part(() => import("./Articles"));
+const Reports = part(() => import("./Reports"));
+const Time = part(() => import("./Reports").then((module) => ({ default: module.Time })));
+const Settings = part(() => import("./Settings"));
+const Team = part(() => import("./Team"));
+const Chat = part(() => import("./Chat"));
+const Goals = part(() => import("./Goals"));
+const Dashboards = part(() => import("./Dashboards"));
+const Automations = part(() => import("./Automations"));
+const Forms = part(() => import("./Forms"));
+const Whiteboards = part(() => import("./Whiteboards"));
 
 export default function WorkspaceApp() {
   return (
@@ -138,6 +139,10 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
     [user, workspace, data.tasks, data.projects, data.reminders, data.timer, data.clients, days, members, lookup, now],
   );
   const urgent = useMemo(() => pressing.filter((item) => !(hidden[`${item.id}/${item.level}`] > Date.now())), [pressing, hidden]);
+  useEffect(() => {
+    const timer = window.setTimeout(loadAll, 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [room, setRoom] = useState<HTMLElement | null>(null);
   const finding = route.find !== null;
   // Search covers the page without closing it; afterwards the page is where it was.
@@ -340,7 +345,7 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
           <div hidden={finding}>
             <Suspense fallback={<Loading error="" />}>
               {/* One broken page keeps the menu usable; opening another page starts fresh. */}
-              <ErrorBoundary key={route.page}>
+              <ErrorBoundary at={`${route.page}/${route.id}/${route.tab}`}>
                 <div className="page" key={route.id}>
                   <PageBody route={route} data={data} manager={manager} />
                 </div>
@@ -364,23 +369,25 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
             </span>
           )}
         </div>
-        {route.task && <OpenTask taskId={route.task} key={route.task} tasks={data.tasks} ws={who.ws} onClose={closeTask} />}
-        <Suspense fallback={null}>
-          {dialog?.kind === "invite" && <InviteDialog onClose={close} onDone={finish} />}
-          {dialog?.kind === "member" && <MemberDialog {...dialog} onClose={close} onDone={finish} />}
-          {dialog?.kind === "login" && <LoginMailDialog {...dialog} onClose={close} onDone={finish} />}
-          {dialog?.kind === "message" && <MessageDialog {...dialog} onClose={close} />}
-          {dialog?.kind === "wrap" && <WrapDialog onClose={close} onDone={finish} />}
-          {dialog?.kind === "client" && <ClientDialog client={dialog.client} onClose={close} onDone={finish} />}
-          {dialog?.kind === "template" && <TemplateDialog template={dialog.template} onClose={close} onDone={finish} />}
-          {dialog?.kind === "project" && <ProjectDialog {...dialog} onClose={close} onDone={finish} />}
-          {dialog?.kind === "task" && <TaskDialog {...dialog} onClose={close} onDone={finish} />}
-          {dialog?.kind === "space" && <SpaceDialog space={dialog.space} onClose={close} onDone={finish} />}
-          {dialog?.kind === "stages" && <StagesDialog project={dialog.project} onClose={close} onDone={finish} />}
-          {dialog?.kind === "fields" && <FieldsDialog projectId={dialog.projectId} onClose={close} />}
-          {dialog?.kind === "import" && <ImportDialog project={dialog.project} onClose={close} onDone={finish} />}
-          {dialog?.kind === "reminder" && <ReminderDialog {...dialog} onClose={close} onDone={finish} />}
-        </Suspense>
+        <ErrorBoundary at={`${route.task}/${dialog?.kind}`}>
+          {route.task && <OpenTask taskId={route.task} key={route.task} tasks={data.tasks} ws={who.ws} onClose={closeTask} />}
+          <Suspense fallback={null}>
+            {dialog?.kind === "invite" && <InviteDialog onClose={close} onDone={finish} />}
+            {dialog?.kind === "member" && <MemberDialog {...dialog} onClose={close} onDone={finish} />}
+            {dialog?.kind === "login" && <LoginMailDialog {...dialog} onClose={close} onDone={finish} />}
+            {dialog?.kind === "message" && <MessageDialog {...dialog} onClose={close} />}
+            {dialog?.kind === "wrap" && <WrapDialog onClose={close} onDone={finish} />}
+            {dialog?.kind === "client" && <ClientDialog client={dialog.client} onClose={close} onDone={finish} />}
+            {dialog?.kind === "template" && <TemplateDialog template={dialog.template} onClose={close} onDone={finish} />}
+            {dialog?.kind === "project" && <ProjectDialog {...dialog} onClose={close} onDone={finish} />}
+            {dialog?.kind === "task" && <TaskDialog {...dialog} onClose={close} onDone={finish} />}
+            {dialog?.kind === "space" && <SpaceDialog space={dialog.space} onClose={close} onDone={finish} />}
+            {dialog?.kind === "stages" && <StagesDialog project={dialog.project} onClose={close} onDone={finish} />}
+            {dialog?.kind === "fields" && <FieldsDialog projectId={dialog.projectId} onClose={close} />}
+            {dialog?.kind === "import" && <ImportDialog project={dialog.project} onClose={close} onDone={finish} />}
+            {dialog?.kind === "reminder" && <ReminderDialog {...dialog} onClose={close} onDone={finish} />}
+          </Suspense>
+        </ErrorBoundary>
         {confirming && (
           <Modal title={confirming.title} onClose={() => setConfirming(null)}>
             <p className="confirm-message">{confirming.message}</p>

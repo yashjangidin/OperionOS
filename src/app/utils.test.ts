@@ -115,6 +115,8 @@ assert.match(loginMail(mail).text, /Forgot password/);
 assert.doesNotMatch(loginMail(mail).text, /First password/);
 assert.equal(new URL(gmailLink("b@x.test", "a+1@x.test", "S&T", "p&1\nx#")).searchParams.get("body"), "p&1\nx#");
 assert.equal(new URL(gmailLink("b@x.test", "a+1@x.test", "S&T", "x")).searchParams.get("to"), "a+1@x.test");
+assert.match(gmailLink("b@x.test", "a@x.test", "S;T", "p#1", "Linux; Android 14"), /^intent:a%40x\.test\?subject=S%3BT&body=p%231#Intent;scheme=mailto;[^#]*package=com\.google\.android\.gm;[^#]*;end$/);
+assert.equal(gmailLink("b@x.test", "a@x.test", "S&T", "x", "iPhone"), "googlegmail://co?to=a%40x.test&subject=S%26T&body=x");
 assert.equal(mailLink("a@x.test", "S&T", "1\n2"), "mailto:a%40x.test?subject=S%26T&body=1%0D%0A2");
 assert.equal(whatsappLink("+91 98-7", "a & b"), "https://wa.me/91987?text=a%20%26%20b");
 assert.ok(clientUpdate({ name: "Acme", contactName: "" }, [], "Us").includes("No open work"));

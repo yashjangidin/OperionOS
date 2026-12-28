@@ -169,8 +169,8 @@ function ClientPage({ client }: { client: Client }) {
                   {client.access.map((row, index) => (
                     <tr key={index}>
                       <td>{row.label}</td>
-                      <td>{row.username}</td>
-                      <td>{row.kept}</td>
+                      <td data-label="Username">{row.username}</td>
+                      <td data-label="Password is in">{row.kept}</td>
                     </tr>
                   ))}
                 </tbody>

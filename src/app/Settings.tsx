@@ -173,8 +173,8 @@ function Audit() {
               {data.map((entry) => (
                 <tr key={entry.id}>
                   <td className="nowrap">{new Date(entry.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</td>
-                  <td>{nameOf(entry.by)}</td>
-                  <td>{entry.text}</td>
+                  <td data-label="Who">{nameOf(entry.by)}</td>
+                  <td data-label="What">{entry.text}</td>
                 </tr>
               ))}
               {!data.length && (

@@ -1,6 +1,7 @@
 // Every way to look at a set of tasks, for one project, a space, or everything. The address holds the view: #/project/ID/gantt
 import { GripVertical, Plus, SlidersHorizontal } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { type ReactNode, Suspense, useState } from "react";
+import { part } from "./load";
 import { changeItem, deleteItem, recentFeed, saveItem } from "../services/workspace";
 import { addTasks, newTask } from "./actions";
 import { useApp } from "./AppContext";
@@ -10,15 +11,15 @@ import { Cell, COLUMNS_ALL, DEFAULT_COLUMNS, fieldColumn, People, StatusPick } f
 import { go, type Page, routeHash } from "./route";
 import { columnTotal, dragTask, droppedTask, type TaskGroup, TaskTable, useMove } from "./TaskTable";
 import type { FeedItem, Project, SavedView, Section, Task } from "./types";
-import { Avatar, download, Loading, Menu, Modal, onBlank, useSubmit, useWatch } from "./ui";
+import { Avatar, download, Loading, Menu, Modal, onBlank, usePhone, useSubmit, useWatch } from "./ui";
 import { readLine } from "./quick";
 import { canChangeStatus, csv, field, formatDate, hours, isOverdue, isoDay, newId, plural, timeAgo, today } from "./utils";
 import { columnsFor, DEFAULT_STAGES, fieldsFor, fieldText, filterTasks, type GroupBy, groupTasks, nest, NO_FILTER, NUMERIC, openBlockers, sortTasks, stageOf, type TaskFilter, type TaskSort, TYPES } from "./work";
 
-const Gantt = lazy(() => import("./Gantt"));
-const Timeline = lazy(() => import("./Gantt").then((module) => ({ default: module.Timeline })));
-const Workload = lazy(() => import("./Gantt").then((module) => ({ default: module.Workload })));
-const MindMap = lazy(() => import("./MindMap"));
+const Gantt = part(() => import("./Gantt"));
+const Timeline = part(() => import("./Gantt").then((module) => ({ default: module.Timeline })));
+const Workload = part(() => import("./Gantt").then((module) => ({ default: module.Workload })));
+const MindMap = part(() => import("./MindMap"));
 
 export const KINDS = { list: "List", board: "Board", calendar: "Calendar", gantt: "Gantt", table: "Table", timeline: "Timeline", workload: "Workload", map: "Mind map", activity: "Activity", files: "Files" };
 export type Kind = keyof typeof KINDS;
@@ -133,61 +134,77 @@ export function useTaskView({ tasks, project, saved, start = {}, show = {}, extr
             (custom.options?.length ? (
               select("Any value", "value", custom.options.map((option) => [option.id, option.name]))
             ) : (
-              <input type="search" placeholder={`${custom.name} contains`} aria-label={`${custom.name} contains`} value={filter.value} onChange={(event) => setFilter({ value: event.target.value })} />
-            ))}
-          {show.columns && (
-            <fieldset className="column-picker">
-              <legend>Columns</legend>
-              {[...COLUMNS_ALL.filter((column) => column.id !== "project" || !project), ...own.map(fieldColumn)].map((column) => (
-                <label className="check" key={column.id}>
-                  <input type="checkbox" checked={config.columns.includes(column.id)} onChange={() => set({ columns: config.columns.includes(column.id) ? config.columns.filter((id) => id !== column.id) : [...config.columns, column.id] })} />
-                  {column.name}
-                </label>
+                <input type="search" placeholder={`${custom.name} contains`} aria-label={`${custom.name} contains`} value={filter.value} onChange={(event) => setFilter({ value: event.target.value })} />
               ))}
-            </fieldset>
-          )}
+            {show.columns && (
+              <fieldset className="column-picker">
+                <legend>Columns</legend>
+                {[...COLUMNS_ALL.filter((column) => column.id !== "project" || !project), ...own.map(fieldColumn)].map((column) => (
+                  <label className="check" key={column.id}>
+                    <input type="checkbox" checked={config.columns.includes(column.id)} onChange={() => set({ columns: config.columns.includes(column.id) ? config.columns.filter((id) => id !== column.id) : [...config.columns, column.id] })} />
+                    {column.name}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+          </div>
+        )}
+      </>
+    );
+    return { shown, bar, active, config };
+  }
+
+  type Scope = { page: Page; id: string; tab: string; tasks: Task[]; projects: Project[]; project?: Project; onDeleteSection?: (section: Section) => void; children?: ReactNode };
+  export function TaskViews(props: Scope) {
+    const { views, fields } = useApp();
+    const { page, id, tab, project } = props;
+    const scope = `${page}/${id}`;
+    const list = views.filter((view) => view.scope === scope && view.kind in KINDS);
+    const saved = list.find((view) => view.id === tab);
+    const kind: Kind = saved ? (saved.kind as Kind) : tab in KINDS && (project || tab !== "files") ? (tab as Kind) : "list";
+    const link = (key: string) => routeHash({ page, id, tab: key });
+    const others = (Object.keys(KINDS) as Kind[]).filter((key) => !FIRST.includes(key) && (project || key !== "files"));
+    const active = saved?.id ?? kind;
+    const phone = usePhone();
+    const item = (key: string, name: string) => (
+      <a className={active === key ? "active" : ""} aria-current={active === key ? "page" : undefined} href={link(key)} key={key}>
+        {name}
+      </a>
+    );
+    return (
+      <>
+        {phone ? (
+          <select className="view-pick" aria-label="View" value={active} onChange={(event) => go({ page, id, tab: event.target.value })}>
+            {[...FIRST, ...others].map((key) => (
+              <option value={key} key={key}>
+                View: {KINDS[key]}
+              </option>
+            ))}
+            {list.map((view) => (
+              <option value={view.id} key={view.id}>
+                View: {view.name}
+              </option>
+            ))}
+          </select>
+        ) : (
+        <div className="view-tabs">
+          <nav className="project-tabs" aria-label="Views">
+            {FIRST.map((key) => item(key, KINDS[key]))}
+            {others.includes(kind) && !saved && item(kind, KINDS[kind])}
+            {list.map((view) => item(view.id, view.shared ? view.name : `${view.name} ·`))}
+          </nav>
+          <select aria-label="More views" value="" onChange={(event) => go({ page, id, tab: event.target.value })}>
+            <option value="" disabled>
+              More views
+            </option>
+            {others.map((key) => (
+              <option value={key} key={key}>
+                {KINDS[key]}
+              </option>
+            ))}
+          </select>
         </div>
       )}
-    </>
-  );
-  return { shown, bar, active, config };
-}
-
-type Scope = { page: Page; id: string; tab: string; tasks: Task[]; projects: Project[]; project?: Project; onDeleteSection?: (section: Section) => void; children?: ReactNode };
-export function TaskViews(props: Scope) {
-  const { views, fields } = useApp();
-  const { page, id, tab, project } = props;
-  const scope = `${page}/${id}`;
-  const list = views.filter((view) => view.scope === scope && view.kind in KINDS);
-  const saved = list.find((view) => view.id === tab);
-  const kind: Kind = saved ? (saved.kind as Kind) : tab in KINDS && (project || tab !== "files") ? (tab as Kind) : "list";
-  const link = (key: string) => routeHash({ page, id, tab: key });
-  const others = (Object.keys(KINDS) as Kind[]).filter((key) => !FIRST.includes(key) && (project || key !== "files"));
-  const active = saved?.id ?? kind;
-  const item = (key: string, name: string) => (
-    <a className={active === key ? "active" : ""} aria-current={active === key ? "page" : undefined} href={link(key)} key={key}>
-      {name}
-    </a>
-  );
-  return (
-    <>
-      <div className="view-tabs">
-        <nav className="project-tabs" aria-label="Views">
-          {FIRST.map((key) => item(key, KINDS[key]))}
-          {others.includes(kind) && !saved && item(kind, KINDS[kind])}
-          {list.map((view) => item(view.id, view.shared ? view.name : `${view.name} ·`))}
-        </nav>
-        <select aria-label="More views" value="" onChange={(event) => go({ page, id, tab: event.target.value })}>
-          <option value="" disabled>
-            More views
-          </option>
-          {others.map((key) => (
-            <option value={key} key={key}>
-              {KINDS[key]}
-            </option>
-          ))}
-        </select>
-      </div>
       {/* A new custom field gets its column in the table right away. */}
       <View {...props} kind={kind} saved={saved} scope={scope} key={kind === "table" ? `${active} ${fields.map((item) => item.id).join()}` : active} />
     </>
@@ -387,7 +404,7 @@ function Board({ groups, project, onAdd }: { groups: TaskGroup[]; project?: Proj
                 </article>
               );
             })}
-            {!group.tasks.length && <p className="group-empty">Drop tasks here</p>}
+            {!group.tasks.length && <p className="group-empty">No tasks here</p>}
             {onAdd && (
               <form
                 className="quick-add"
@@ -427,7 +444,7 @@ function Sheet({ groups, columns }: { groups: TaskGroup[]; columns: string[] }) 
         </span>
       </td>
       {shown.map((column) => (
-        <td key={column.id} style={{ minWidth: column.width + 24 }}>
+        <td key={column.id} data-label={column.name} style={{ minWidth: column.width + 24 }}>
           <Cell task={task} column={column} />
         </td>
       ))}
@@ -463,7 +480,7 @@ function Sheet({ groups, columns }: { groups: TaskGroup[]; columns: string[] }) 
             <tr>
               <th>{plural(all.length, "task")}</th>
               {shown.map((column) => (
-                <th key={column.id}>{["estimate", "points"].includes(column.id) || (column.field && NUMERIC.includes(column.field.type)) ? columnTotal(all, column, fields) : ""}</th>
+                <th key={column.id} data-label={column.name}>{["estimate", "points"].includes(column.id) || (column.field && NUMERIC.includes(column.field.type)) ? columnTotal(all, column, fields) : ""}</th>
               ))}
             </tr>
           </tfoot>

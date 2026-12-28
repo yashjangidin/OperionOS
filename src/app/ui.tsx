@@ -1,5 +1,5 @@
 import { Bold, Eye, EyeOff, FolderKanban, Italic, Link2, List, ListOrdered, SmilePlus, Underline, X } from "lucide-react";
-import { Component, type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Component, type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Inline, parseBlocks } from "./richText";
 import type { Member, Project } from "./types";
 import { COLORS, errorText, initials } from "./utils";
@@ -105,6 +105,12 @@ export function useDialog(onClose: () => void) {
   };
 }
 
+// On a phone a menu may start left of the screen: move it in.
+const keepInView = (panel: HTMLElement | null) => {
+  const left = panel?.getBoundingClientRect().left ?? 8;
+  if (panel && left < 8) panel.style.translate = `${8 - left}px`;
+};
+
 // A "•••" button with a list of actions; any press closes it.
 export function Menu({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
@@ -127,7 +133,7 @@ export function Menu({ label, children, className = "" }: { label: string; child
         •••
       </button>
       {open && (
-        <div className="project-actions-menu" onClick={() => setOpen(false)}>
+        <div className="project-actions-menu" ref={keepInView} onClick={() => setOpen(false)}>
           {children}
         </div>
       )}
@@ -427,11 +433,22 @@ export function download(name: string, type: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
+// The width of the page on a phone or small tablet, else 0. The same limit as in app.css.
+const watchWidth = (changed: () => void) => {
+  window.addEventListener("resize", changed);
+  return () => window.removeEventListener("resize", changed);
+};
+export const usePhone = () => useSyncExternalStore(watchWidth, () => (window.innerWidth <= 820 ? document.documentElement.clientWidth : 0));
+
 // One broken screen shows a message instead of a blank page.
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class ErrorBoundary extends Component<{ children: ReactNode; at?: string }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  // Going somewhere else gets out of the broken screen.
+  componentDidUpdate(before: { at?: string }) {
+    if (this.state.failed && before.at !== this.props.at) this.setState({ failed: false });
   }
   render() {
     if (!this.state.failed) return this.props.children;
@@ -439,7 +456,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
       <main className="auth-shell">
         <section className="auth-card">
           <h1>Something went wrong</h1>
-          <p className="auth-copy">Your saved work is safe. Reload the page to continue.</p>
+          <p className="auth-copy">Your saved work is safe. Check your internet, then reload.</p>
           <button className="primary-button" type="button" onClick={() => window.location.reload()}>
             Reload
           </button>

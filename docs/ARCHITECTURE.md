@@ -8,6 +8,7 @@ React single-page app (Vite, TypeScript). `src/main.tsx` mounts `src/app/Workspa
 |---|---|
 | Shell, pages, dialogs | `src/app/WorkspaceApp.tsx` |
 | Team list and employee page | `src/app/Team.tsx` |
+| Loading parts, surviving a release | `src/app/load.ts` |
 | Addresses (`#/project/ID/board?task=ID`, `?find=words` = search over the page) | `src/app/route.ts` |
 | Search inside the page; the matching itself (pure, tested) | `src/app/Search.tsx`, `find.ts` |
 | My day, wrap-up, Team today, the one-line task box; their logic (pure, tested) | `src/app/Day.tsx`, `plan.ts`, `quick.ts` |

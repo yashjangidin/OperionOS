@@ -381,10 +381,10 @@ export function Trash() {
                       {task.title}
                     </button>
                   </td>
-                  <td>{projects.find((project) => project.id === task.projectId)?.name ?? "–"}</td>
-                  <td>{task.employeeIds.map(nameOf).join(", ") || "–"}</td>
-                  <td>{COLUMNS.find((column) => column.status === task.trashedFrom)?.title ?? "–"}</td>
-                  <td>{task.updatedAt ? timeAgo(task.updatedAt) : ""}</td>
+                  <td data-label="Project">{projects.find((project) => project.id === task.projectId)?.name ?? "–"}</td>
+                  <td data-label="People">{task.employeeIds.map(nameOf).join(", ") || "–"}</td>
+                  <td data-label="Was">{COLUMNS.find((column) => column.status === task.trashedFrom)?.title ?? "–"}</td>
+                  <td data-label="Moved here">{task.updatedAt ? timeAgo(task.updatedAt) : ""}</td>
                   <td className="row-buttons">
                     <button className="secondary-button" type="button" onClick={() => saveTask(task, { status: task.trashedFrom ?? "assigned" }, "Restored.")}>
                       Restore

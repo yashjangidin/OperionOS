@@ -4,11 +4,12 @@ import { useApp } from "./AppContext";
 import { People, StageDot } from "./pickers";
 import { TaskTable } from "./TaskTable";
 import type { Project, Task } from "./types";
-import { Avatar, Modal } from "./ui";
+import { Avatar, Modal, usePhone } from "./ui";
 import { addDays, canEditTask, deadlineTone, formatDate, formatMonth, hours, parseDay, sortByDueDate, today } from "./utils";
 import { criticalPath, daysBetween, makesLoop, nest, stageOf } from "./work";
 
 const ZOOM = { day: 36, week: 15, month: 5 };
+const FIT = { day: 14, week: 42, month: 182 }; // days that fill the width of a phone
 type Zoom = keyof typeof ZOOM;
 type Span = { from: string; to: string };
 const ROW = 40;
@@ -19,21 +20,23 @@ const spanOf = (task: Task): Span | null => {
 };
 
 function useAxis(tasks: Task[]) {
+  const phone = usePhone();
   const [zoom, setZoom] = useState<Zoom>("day");
+  const [page, setPage] = useState(0); // phone: how many screens before or after today
   const spans = tasks.flatMap((task) => spanOf(task) ?? []);
   const low = spans.map((span) => span.from).concat(today()).sort()[0];
   const high = spans.map((span) => span.to).concat(addDays(today(), 28)).sort().reverse()[0];
   // Never more than two years, so one wrong date cannot make an endless chart.
-  const start = addDays(low < addDays(today(), -365) ? addDays(today(), -365) : low, -5);
-  const count = Math.min(730, daysBetween(start, high) + 15);
-  const width = ZOOM[zoom];
+  const start = phone ? addDays(today(), page * FIT[zoom] - Math.round(FIT[zoom] / 5)) : addDays(low < addDays(today(), -365) ? addDays(today(), -365) : low, -5);
+  const count = phone ? FIT[zoom] : Math.min(730, daysBetween(start, high) + 15);
+  const width = phone ? (phone - 35) / count : ZOOM[zoom]; // 35: the edges of the page and the card
   const days = Array.from({ length: count }, (_, index) => addDays(start, index));
   const months = days.filter((day, index) => !index || day.endsWith("-01"));
   const head = (
     <div className="axis" style={{ width: count * width }}>
       {months.map((day, index) => (
         <strong key={day} style={{ left: daysBetween(start, day) * width, width: ((months[index + 1] ? daysBetween(day, months[index + 1]) : count - daysBetween(start, day)) * width) }}>
-          <span className="axis-month">{formatMonth(day)}</span>
+          <span className="axis-month">{phone ? parseDay(day).toLocaleDateString("en-IN", { month: "short", year: zoom === "month" ? undefined : "numeric" }) : formatMonth(day)}</span>
         </strong>
       ))}
       {days.map((day, index) =>
@@ -46,19 +49,41 @@ function useAxis(tasks: Task[]) {
     </div>
   );
   const tools = (
-    <select aria-label="Zoom" value={zoom} onChange={(event) => setZoom(event.target.value as Zoom)}>
-      <option value="day">Days</option>
-      <option value="week">Weeks</option>
-      <option value="month">Months</option>
-    </select>
+    <>
+      {phone > 0 && (
+        <div className="calendar-month">
+          <button type="button" aria-label="Earlier" onClick={() => setPage((value) => value - 1)}>
+            ‹
+          </button>
+          <button type="button" onClick={() => setPage(0)}>
+            Today
+          </button>
+          <button type="button" aria-label="Later" onClick={() => setPage((value) => value + 1)}>
+            ›
+          </button>
+        </div>
+      )}
+      <select
+        aria-label="Zoom"
+        value={zoom}
+        onChange={(event) => {
+          setZoom(event.target.value as Zoom);
+          setPage(0);
+        }}
+      >
+        <option value="day">Days</option>
+        <option value="week">Weeks</option>
+        <option value="month">Months</option>
+      </select>
+    </>
   );
   // The chart opens at today.
   const scroll = (box: HTMLDivElement | null) => {
-    if (!box || box.dataset.zoom === zoom) return;
+    if (!box || phone || box.dataset.zoom === zoom) return;
     box.dataset.zoom = zoom;
     box.scrollLeft = Math.max(0, (daysBetween(start, today()) - 3) * width);
   };
-  return { start, count, width, head, tools, scroll, x: (day: string) => daysBetween(start, day) * width, style: { width: count * width, "--day": `${width * (zoom === "day" ? 1 : 7)}px`, "--first": `${zoom === "day" ? 0 : ((8 - parseDay(start).getDay()) % 7) * width}px` } as React.CSSProperties };
+  return { phone, start, count, width, head, tools, scroll, x: (day: string) => daysBetween(start, day) * width, style: { width: count * width, "--day": `${width * (zoom === "day" ? 1 : 7)}px`, "--first": `${zoom === "day" ? 0 : ((8 - parseDay(start).getDay()) % 7) * width}px` } as React.CSSProperties };
 }
 type Axis = ReturnType<typeof useAxis>;
 
@@ -68,7 +93,7 @@ function Bar({ task, axis, top = 5, critical, onLink }: { task: Task; axis: Axis
   const [drag, setDrag] = useState<{ mode: "move" | "from" | "to" | "link"; x: number; by: number } | null>(null);
   const span = spanOf(task);
   if (!span) return null;
-  const free = canEditTask(user, task, workspace.employerId);
+  const free = !axis.phone && canEditTask(user, task, workspace.employerId); // a finger that scrolls must not move work
   const { mode, by = 0 } = drag ?? {};
   const from = mode === "move" || mode === "from" ? addDays(span.from, by) : span.from;
   const to = mode === "move" || mode === "to" ? addDays(span.to, by) : span.to;
@@ -134,6 +159,8 @@ export default function Gantt({ tasks, project }: { tasks: Task[]; project?: Pro
   byStart(top).sort((a, b) => sections.findIndex((item) => item.id === a.sectionId) - sections.findIndex((item) => item.id === b.sectionId)).forEach((task) => add(task, 0));
   const critical = path ? criticalPath(tasks) : new Set<string>();
   const at = new Map(rows.map((row, index) => [row.task.id, index]));
+  const row = axis.phone ? 66 : ROW;
+  const middle = axis.phone ? 49 : ROW / 2;
   const lines = rows.flatMap(({ task }, index) =>
     (task.blockedBy ?? []).flatMap((id) => {
       const from = at.get(id);
@@ -142,8 +169,8 @@ export default function Gantt({ tasks, project }: { tasks: Task[]; project?: Pro
       if (from === undefined || !before || !own) return [];
       const x1 = axis.x(before.to) + axis.width;
       const x2 = axis.x(own.from);
-      const y1 = from * ROW + ROW / 2;
-      const y2 = index * ROW + ROW / 2;
+      const y1 = from * row + middle;
+      const y2 = index * row + middle;
       const bend = Math.max(x1 + 8, x2 - 10);
       return [{ key: `${id}${task.id}`, late: before.to >= own.from, hot: critical.has(id) && critical.has(task.id), d: x2 > x1 + 14 ? `M${x1} ${y1}H${bend}V${y2}H${x2}` : `M${x1} ${y1}h8V${(y1 + y2) / 2}H${x2 - 10}V${y2}H${x2}` }];
     }),
@@ -175,7 +202,7 @@ export default function Gantt({ tasks, project }: { tasks: Task[]; project?: Pro
               <button className="gantt-name" type="button" style={{ paddingLeft: 14 + depth * 18 }} onClick={() => openTask(task.id)}>
                 <StageDot stage={stageOf(task, projects.find((item) => item.id === task.projectId))} />
                 <span>{task.title}</span>
-                <People ids={task.employeeIds} max={2} />
+                {axis.phone ? <Dates task={task} /> : <People ids={task.employeeIds} max={2} />}
               </button>
               <div
                 className="gantt-track"
@@ -187,12 +214,12 @@ export default function Gantt({ tasks, project }: { tasks: Task[]; project?: Pro
                   saveTask(task, { assignedDate: day, dueDate: day });
                 }}
               >
-                {spanOf(task) ? <Bar task={task} axis={axis} critical={critical.has(task.id)} onLink={(other) => link(task, other)} /> : <small>Click a day to plan it</small>}
+                {spanOf(task) ? <Bar task={task} axis={axis} critical={critical.has(task.id)} onLink={(other) => link(task, other)} /> : <small>{axis.phone ? "Tap a day to plan it" : "Click a day to plan it"}</small>}
               </div>
             </div>
           ))}
-          <svg className="gantt-lines" width={axis.count * axis.width} height={rows.length * ROW} aria-hidden="true">
-            <line className="now" x1={axis.x(today()) + axis.width / 2} x2={axis.x(today()) + axis.width / 2} y1={0} y2={rows.length * ROW} />
+          <svg className="gantt-lines" width={axis.count * axis.width} height={rows.length * row} aria-hidden="true">
+            <line className="now" x1={axis.x(today()) + axis.width / 2} x2={axis.x(today()) + axis.width / 2} y1={0} y2={rows.length * row} />
             {lines.map((line) => (
               <path d={line.d} className={line.late || line.hot ? "late" : ""} key={line.key} />
             ))}
@@ -204,6 +231,11 @@ export default function Gantt({ tasks, project }: { tasks: Task[]; project?: Pro
   );
 }
 
+function Dates({ task }: { task: Task }) {
+  const span = spanOf(task);
+  return <small className={deadlineTone(task) === "late" ? "overdue" : ""}>{!span ? "No date" : span.from === span.to ? formatDate(span.to) : `${formatDate(span.from)} – ${formatDate(span.to)}`}</small>;
+}
+
 function usePeople(tasks: Task[]) {
   const { lookup, nameOf } = useApp();
   const ids = [...new Set(tasks.flatMap((task) => task.employeeIds))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
@@ -213,10 +245,12 @@ function usePeople(tasks: Task[]) {
 export function Timeline({ tasks }: { tasks: Task[] }) {
   const axis = useAxis(tasks);
   const people = usePeople(tasks);
+  const { openTask } = useApp();
+  const end = addDays(axis.start, axis.count - 1);
   return (
     <section className="panel week-calendar-panel">
       <div className="calendar-toolbar">
-        <span className="muted">Drag a bar to move work, or its end to make it longer.</span>
+        {!axis.phone && <span className="muted">Drag a bar to move work, or its end to make it longer.</span>}
         <div className="calendar-tools">{axis.tools}</div>
       </div>
       <div className="gantt" ref={axis.scroll}>
@@ -225,6 +259,32 @@ export function Timeline({ tasks }: { tasks: Task[] }) {
           {axis.head}
         </div>
         {people.map(({ id, name, person, own }) => {
+          if (axis.phone) {
+            const here = sortByStart(own).filter((task) => {
+              const span = spanOf(task);
+              return span && span.from <= end && span.to >= axis.start;
+            });
+            return (
+              <section key={id}>
+                <h4 className="person-cell">
+                  <Avatar person={person} />
+                  {name}
+                </h4>
+                {here.map((task) => (
+                  <div className="gantt-row" key={task.id}>
+                    <button className="gantt-name" type="button" onClick={() => openTask(task.id)}>
+                      <span>{task.title}</span>
+                      <Dates task={task} />
+                    </button>
+                    <div className="gantt-track" style={axis.style}>
+                      <Bar task={task} axis={axis} />
+                    </div>
+                  </div>
+                ))}
+                {!here.length && <p className="muted">Nothing in these days.</p>}
+              </section>
+            );
+          }
           // Each bar goes into the first lane that is free on its days.
           const lanes: string[] = [];
           const placed = sortByStart(own).flatMap((task) => {
@@ -316,7 +376,7 @@ export function Workload({ tasks }: { tasks: Task[] }) {
                     const here = shares.filter((item) => item.on(day));
                     const minutes = Math.round(here.reduce((sum, item) => sum + item.minutes, 0));
                     return (
-                      <td key={day}>
+                      <td key={day} data-label={`${parseDay(day).toLocaleDateString("en-IN", { weekday: "short" })} ${Number(day.slice(-2))}`}>
                         {here.length > 0 && (
                           <button className={`load ${minutes > CAPACITY ? "over" : ""}`} type="button" title={here.map((item) => item.task.title).join("\n")} onClick={() => setOpen({ title: `${name}, ${formatDate(day)}`, tasks: here.map((item) => item.task) })}>
                             <span style={{ height: `${Math.min(100, (minutes / CAPACITY) * 100)}%` }} />

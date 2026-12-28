@@ -140,15 +140,15 @@ export default function Reports() {
                   <a href={routeHash({ page: "team", id: person.id })}>{person.name}</a>
                   {lookup.get(person.id)?.active === false && " (no access)"}
                 </td>
-                <td>
+                <td data-label="Open work">
                   <span className="meter-cell">
                     <Meter value={person.open / most} label={`Open work of ${person.name}`} />
                     {person.open}
                   </span>
                 </td>
-                <td className="number">{person.late}</td>
-                <td className="number">{person.done}</td>
-                <td className="number">{person.minutes ? hours(person.minutes) : "–"}</td>
+                <td className="number" data-label="Overdue">{person.late}</td>
+                <td className="number" data-label="Completed">{person.done}</td>
+                <td className="number" data-label="Time">{person.minutes ? hours(person.minutes) : "–"}</td>
               </tr>
             ))}
           </tbody>
@@ -173,16 +173,16 @@ export default function Reports() {
                 <td>
                   <a href={`#/project/${row.project.id}`}>{row.project.name}</a>
                 </td>
-                <td>{row.project.clientName || "–"}</td>
-                <td>
+                <td data-label="Client">{row.project.clientName || "–"}</td>
+                <td data-label="Done">
                   <span className="meter-cell">
                     <Meter value={row.total ? row.done / row.total : 0} label={`${row.project.name} progress`} />
                     {row.done}/{row.total}
                   </span>
                 </td>
-                <td className="number">{row.late}</td>
-                <td className="number">{row.project.dueDate ? formatDate(row.project.dueDate) : "–"}</td>
-                <td className="number">{row.minutes ? hours(row.minutes) : "–"}</td>
+                <td className="number" data-label="Overdue">{row.late}</td>
+                <td className="number" data-label="Due">{row.project.dueDate ? formatDate(row.project.dueDate) : "–"}</td>
+                <td className="number" data-label="Time">{row.minutes ? hours(row.minutes) : "–"}</td>
               </tr>
             ))}
           </tbody>
@@ -228,15 +228,15 @@ export function Time() {
               {entries.map((entry) => (
                 <tr key={entry.id}>
                   <td>{formatDate(entry.date)}</td>
-                  {everyone && <td>{nameOf(entry.by)}</td>}
-                  <td>
+                  {everyone && <td data-label="Person">{nameOf(entry.by)}</td>}
+                  <td data-label="Task">
                     <button className="link-button" type="button" onClick={() => openTask(entry.taskId)}>
                       {entry.taskTitle}
                     </button>
                   </td>
-                  <td>{projects.find((project) => project.id === entry.projectId)?.name ?? "–"}</td>
-                  <td>{entry.note}</td>
-                  <td className="number">{hours(entry.minutes)}</td>
+                  <td data-label="Project">{projects.find((project) => project.id === entry.projectId)?.name ?? "–"}</td>
+                  <td data-label="Note">{entry.note}</td>
+                  <td className="number" data-label="Time">{hours(entry.minutes)}</td>
                   <td className="row-buttons">
                     {(owner || entry.by === user.id) && (
                       <button type="button" aria-label={`Delete ${hours(entry.minutes)} on ${entry.taskTitle}`} title="Delete" onClick={() => confirm("Delete time", `Delete ${hours(entry.minutes)} on ${entry.taskTitle}?`, () => run(deleteTime(who, entry.id), "Time deleted."))}>

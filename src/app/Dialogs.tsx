@@ -102,17 +102,17 @@ export function LoginMailDialog({ member, password, onClose, onDone }: DialogPro
     await resetPassword(member.email);
     onDone(`A link to set the password is on its way to ${member.email}. It can land in Spam.`);
   }, "Could not send the link.");
-  const phone = window.matchMedia("(pointer: coarse)").matches; // there the mail app is the sure way
+  const app = !gmailLink("", "", "", "", navigator.userAgent).startsWith("https:"); // a phone: the Gmail app
   return (
     <Modal title={`Send the login to ${member.name}`} subtitle={`To ${member.email}. Check the text, then press send in your mail.`} onClose={onClose} className="wide">
       <div className="stack">
         <textarea aria-label="Mail" rows={12} value={text} onChange={(event) => setText(event.target.value)} />
         <div className="mail-buttons">
-          <a className={phone ? "secondary-button" : "primary-button"} href={gmailLink(user.email, member.email, mail.subject, text)} target="_blank" rel="noreferrer">
-            Open Gmail
+          <a className="primary-button" href={gmailLink(user.email, member.email, mail.subject, text, navigator.userAgent)} target={app ? undefined : "_blank"} rel="noreferrer">
+            {app ? "Open Gmail app" : "Open Gmail"}
           </a>
-          <a className={phone ? "primary-button" : "secondary-button"} href={mailLink(member.email, mail.subject, text)}>
-            Open mail app
+          <a className="secondary-button" href={mailLink(member.email, mail.subject, text)}>
+            Other mail app
           </a>
           <a className="secondary-button" href={whatsappLink(member.phone ?? "", text)} target="_blank" rel="noreferrer">
             WhatsApp
