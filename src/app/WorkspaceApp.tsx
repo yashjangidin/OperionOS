@@ -6,7 +6,7 @@ import { changeTask } from "./actions";
 import { AppProvider, type AppValue, type Dialog, useApp } from "./AppContext";
 import { AuthScreen } from "./AuthScreen";
 import { WrapDialog } from "./Day";
-import { InviteDialog, LoginMailDialog, MessageDialog, TaskDialog } from "./Dialogs";
+import { InviteDialog, LoginMailDialog, MemberDialog, MessageDialog, TaskDialog } from "./Dialogs";
 import { Helper } from "./Helper";
 import { Home, Inbox, MyTasks, Projects } from "./Home";
 import { type Nudge, nudges } from "./nudge";
@@ -367,6 +367,7 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
         {route.task && <OpenTask taskId={route.task} key={route.task} tasks={data.tasks} ws={who.ws} onClose={closeTask} />}
         <Suspense fallback={null}>
           {dialog?.kind === "invite" && <InviteDialog onClose={close} onDone={finish} />}
+          {dialog?.kind === "member" && <MemberDialog {...dialog} onClose={close} onDone={finish} />}
           {dialog?.kind === "login" && <LoginMailDialog {...dialog} onClose={close} onDone={finish} />}
           {dialog?.kind === "message" && <MessageDialog {...dialog} onClose={close} />}
           {dialog?.kind === "wrap" && <WrapDialog onClose={close} onDone={finish} />}

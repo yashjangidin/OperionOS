@@ -60,6 +60,39 @@ export function InviteDialog({ onClose, onDone }: DialogProps) {
   );
 }
 
+export function MemberDialog({ member, onClose, onDone }: DialogProps & { member: Member }) {
+  const { who } = useApp();
+  const { busy, error, onSubmit } = useSubmit(async (form) => {
+    const name = field(form, "name");
+    if (!name) throw new Error("Add a name.");
+    await updateMember(who, member.email, { name, designation: field(form, "designation"), phone: field(form, "phone") }, `Changed the details of ${name}`);
+    onDone(`${name} saved.`);
+  }, "Could not save.");
+  return (
+    <Modal title={`Edit ${member.name}`} onClose={onClose}>
+      <form className="stack" onSubmit={onSubmit}>
+        <label>
+          Name
+          <input name="name" defaultValue={member.name} maxLength={100} required />
+        </label>
+        <label>
+          Designation
+          <input name="designation" defaultValue={member.designation} maxLength={100} />
+        </label>
+        <label>
+          WhatsApp number, with country code
+          <input name="phone" type="tel" defaultValue={member.phone} maxLength={30} />
+        </label>
+        <p className="muted">The login email {member.email} cannot be changed. For a new address, delete this person and add them again.</p>
+        {error}
+        <button className="primary-button" type="submit" disabled={busy}>
+          Save
+        </button>
+      </form>
+    </Modal>
+  );
+}
+
 // The app itself has no mail server: the owner's own mail opens with everything filled in, or Firebase mails a password link.
 export function LoginMailDialog({ member, password, onClose, onDone }: DialogProps & { member: Pick<Member, "name" | "email" | "phone">; password?: string }) {
   const { user, workspace, run } = useApp();

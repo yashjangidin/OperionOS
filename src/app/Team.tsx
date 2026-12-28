@@ -1,4 +1,4 @@
-import { Mail, MessageCircle, MessagesSquare, Plus, Settings2, UserPlus } from "lucide-react";
+import { Mail, MessageCircle, MessagesSquare, Pencil, Plus, Settings2, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { updateMember, watchDays } from "../services/workspace";
 import { chatWith } from "./actions";
@@ -7,8 +7,8 @@ import { TeamDay } from "./Day";
 import { DueList } from "./Home";
 import { go, routeHash } from "./route";
 import type { Day, Member, Role } from "./types";
-import { Avatar, Loading, Menu, onBlank, PageHead, useSubmit, useWatch } from "./ui";
-import { field, formatDate, isOverdue, memberUpdate, plural, today } from "./utils";
+import { Avatar, Loading, Menu, onBlank, PageHead, useWatch } from "./ui";
+import { formatDate, isOverdue, memberUpdate, plural, today } from "./utils";
 
 const accessOf = (member: Member) => (member.role === "employer" ? "Owner" : member.role === "admin" ? "Admin" : "Team");
 
@@ -78,6 +78,11 @@ function List() {
                   <button type="button" onClick={() => go({ page: "team", id: member.id })}>
                     Open page
                   </button>
+                  {owner && (
+                    <button type="button" onClick={() => open({ kind: "member", member })}>
+                      Edit employee
+                    </button>
+                  )}
                   {!off && (
                     <button type="button" onClick={() => open({ kind: "task", projectId: undefined, employeeIds: [member.id] })}>
                       Give task
@@ -171,6 +176,12 @@ function Person({ member }: { member: Member }) {
           </button>
         )}
         {managed && (
+          <button className="secondary-button" type="button" onClick={() => open({ kind: "member", member })}>
+            <Pencil size={16} />
+            Edit
+          </button>
+        )}
+        {managed && (
           <button className="secondary-button" type="button" onClick={() => document.getElementById("manage")?.scrollIntoView({ behavior: "smooth" })}>
             <Settings2 size={16} />
             Manage
@@ -218,41 +229,21 @@ function Person({ member }: { member: Member }) {
 }
 
 function Manage({ member }: { member: Member }) {
-  const { who, open } = useApp();
+  const { open } = useApp();
   const manage = useManage();
   const here = member.active !== false;
-  const [saved, setSaved] = useState(false);
-  const { busy, error, onSubmit } = useSubmit(async (form) => {
-    setSaved(false);
-    const name = field(form, "name");
-    if (!name) throw new Error("Add a name.");
-    await updateMember(who, member.email, { name, designation: field(form, "designation"), phone: field(form, "phone") }, `Changed the details of ${name}`);
-    setSaved(true);
-  }, "Could not save.");
   return (
     <div className="two-columns" id="manage">
       <section className="card">
         <h3>Details</h3>
-        <form className="stack" onSubmit={onSubmit}>
-          <label>
-            Name
-            <input name="name" defaultValue={member.name} maxLength={100} required />
-          </label>
-          <label>
-            Designation
-            <input name="designation" defaultValue={member.designation} maxLength={100} />
-          </label>
-          <label>
-            WhatsApp number, with country code
-            <input name="phone" type="tel" defaultValue={member.phone} maxLength={30} />
-          </label>
+        <div className="stack">
           <a href={`mailto:${member.email}`}>{member.email}</a>
-          {error}
-          {saved && <p role="status">Saved.</p>}
-          <button className="primary-button" type="submit" disabled={busy}>
-            Save
+          {member.phone ? <a href={`tel:${member.phone.replace(/[^+\d]/g, "")}`}>{member.phone}</a> : <p className="muted">No WhatsApp number yet.</p>}
+          <button className="secondary-button" type="button" onClick={() => open({ kind: "member", member })}>
+            <Pencil size={16} />
+            Edit details
           </button>
-        </form>
+        </div>
       </section>
       <section className="card">
         <h3>Access</h3>
