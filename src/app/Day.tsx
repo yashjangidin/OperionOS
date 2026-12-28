@@ -203,11 +203,11 @@ const ORDER: DayState[] = ["stuck", "waiting", "free", "working", "closed"];
 const STATES: Record<DayState, string> = { stuck: "Stuck", waiting: "Not started", free: "Free", working: "Working", closed: "Day closed" };
 
 // Everyone's day in one look, the ones who need something first.
-export function TeamDay({ days, date }: { days: Day[]; date: string }) {
+export function TeamDay({ days, date, only = "" }: { days: Day[]; date: string; only?: string }) {
   const { who, user, members, tasks, open, openTask, run } = useApp();
   const live = date === today();
   const rows = members
-    .filter((person) => person.id !== user.id)
+    .filter((person) => (only ? person.id === only : person.id !== user.id))
     .map((person) => {
       const day = days.find((item) => item.by === person.id);
       return { person, day, ...sumDay(day, tasks, person.id, date) };
@@ -219,7 +219,7 @@ export function TeamDay({ days, date }: { days: Day[]; date: string }) {
         <li key={person.id}>
           <Avatar person={person} className="person-avatar" />
           <div>
-            <a href={routeHash({ page: "team", find: person.name })}>{person.name}</a>
+            <a href={routeHash({ page: "team", id: person.id })}>{person.name}</a>
             {state === "stuck" ? (
               stuck.map((item) => (
                 <button className="link-button danger" type="button" onClick={() => openTask(item.task.id)} key={item.task.id}>

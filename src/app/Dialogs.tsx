@@ -1,20 +1,20 @@
 import { Plus, UserPlus, X } from "lucide-react";
 import { useState } from "react";
-import { createInvitedUser } from "../services/firebaseAuth";
+import { createInvitedUser, resetPassword } from "../services/firebaseAuth";
 import { addMember, markInformed, updateMember } from "../services/workspace";
 import { addTasks, newTask } from "./actions";
 import { useApp } from "./AppContext";
 import { AssigneePicker } from "./AssigneePicker";
 import { PriorityOptions, readMinutes } from "./pickers";
-import type { Repeat, TaskPriority, TaskType } from "./types";
+import type { Member, Repeat, TaskPriority, TaskType } from "./types";
 import { Modal, PasswordField, RichEditor, useSubmit } from "./ui";
-import { field, newId, readTags, REPEATS, today, whatsappLink } from "./utils";
+import { field, gmailLink, loginMail, mailLink, newId, readTags, REPEATS, today, whatsappLink } from "./utils";
 import { TYPES } from "./work";
 
 export type DialogProps = { onClose: () => void; onDone: (message: string) => void };
 
 export function InviteDialog({ onClose, onDone }: DialogProps) {
-  const { who, workspace, people } = useApp();
+  const { who, workspace, people, open } = useApp();
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     const name = field(form, "name");
     const designation = field(form, "designation");
@@ -29,7 +29,8 @@ export function InviteDialog({ onClose, onDone }: DialogProps) {
       onDone(`${name} is back on the team. Their old password still works.`);
       return;
     }
-    await createInvitedUser(name, email, String(form.get("password")), (id) =>
+    const password = String(form.get("password"));
+    await createInvitedUser(name, email, password, (id) =>
       known
         ? updateMember(who, email, { id, name, designation, phone, role: "employee", active: true, deleted: false }, `Added ${name} again with a new login`)
         : addMember(who, { id, name, email, phone, role: "employee", designation, workspaceId: workspace.id, companyName: workspace.companyName }),
@@ -38,10 +39,11 @@ export function InviteDialog({ onClose, onDone }: DialogProps) {
       if (known && reason.code === "auth/email-already-in-use") throw new Error(`The old login of ${known.name} is not erased yet. Ask them to sign in to OperionOS once, then add them again.`);
       throw reason;
     });
-    onDone(`${name} has been added. Give them the email and password you set; they can change it in Settings.`);
+    onDone(`${name} has been added.`);
+    open({ kind: "login", member: { name, email, phone }, password });
   }, "Could not add this employee.");
   return (
-    <Modal title="Add employee" onClose={onClose}>
+    <Modal title="Add employee" subtitle="Next you get a finished mail with the login, ready to send." onClose={onClose}>
       <form className="stack" onSubmit={onSubmit}>
         <input name="name" placeholder="Employee name" aria-label="Employee name" maxLength={100} required />
         <input name="designation" placeholder="Designation" aria-label="Designation" maxLength={100} required />
@@ -54,6 +56,47 @@ export function InviteDialog({ onClose, onDone }: DialogProps) {
           Add employee
         </button>
       </form>
+    </Modal>
+  );
+}
+
+// The app itself has no mail server: the owner's own mail opens with everything filled in, or Firebase mails a password link.
+export function LoginMailDialog({ member, password, onClose, onDone }: DialogProps & { member: Pick<Member, "name" | "email" | "phone">; password?: string }) {
+  const { user, workspace, run } = useApp();
+  const mail = loginMail({ ...member, password, company: workspace.companyName, link: window.location.origin, from: user.name });
+  const [text, setText] = useState(mail.text);
+  const { busy, error, onSubmit } = useSubmit(async () => {
+    await resetPassword(member.email);
+    onDone(`A link to set the password is on its way to ${member.email}. It can land in Spam.`);
+  }, "Could not send the link.");
+  const phone = window.matchMedia("(pointer: coarse)").matches; // there the mail app is the sure way
+  return (
+    <Modal title={`Send the login to ${member.name}`} subtitle={`To ${member.email}. Check the text, then press send in your mail.`} onClose={onClose} className="wide">
+      <div className="stack">
+        <textarea aria-label="Mail" rows={12} value={text} onChange={(event) => setText(event.target.value)} />
+        <div className="mail-buttons">
+          <a className={phone ? "secondary-button" : "primary-button"} href={gmailLink(user.email, member.email, mail.subject, text)} target="_blank" rel="noreferrer">
+            Open Gmail
+          </a>
+          <a className={phone ? "primary-button" : "secondary-button"} href={mailLink(member.email, mail.subject, text)}>
+            Open mail app
+          </a>
+          <a className="secondary-button" href={whatsappLink(member.phone ?? "", text)} target="_blank" rel="noreferrer">
+            WhatsApp
+          </a>
+          <button className="secondary-button" type="button" onClick={() => run(navigator.clipboard.writeText(text), "Copied.")}>
+            Copy
+          </button>
+        </div>
+        {password && <p className="muted">This is the only time OperionOS can show the first password.</p>}
+        <form className="stack mail-auto" onSubmit={onSubmit}>
+          <p className="muted">Or let OperionOS send a mail by itself, with a link where {member.name} sets an own password:</p>
+          {error}
+          <button className="secondary-button" type="submit" disabled={busy}>
+            Send password link
+          </button>
+        </form>
+      </div>
     </Modal>
   );
 }

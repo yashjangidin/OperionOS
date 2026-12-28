@@ -1,6 +1,7 @@
 import { BellOff, Check, CheckCheck, Plus, Search, Users } from "lucide-react";
 import { useState } from "react";
 import { changeItem, markChatRead, saveItem, savePrefs } from "../services/workspace";
+import { chatWith } from "./actions";
 import { turnAlerts, useAlertState } from "./alerts";
 import { useApp } from "./AppContext";
 import { ChatRoom } from "./ChatRoom";
@@ -35,12 +36,7 @@ export default function Chat({ id }: { id: string }) {
   const shown = mine.filter((channel) => fits(nameFor(channel)) && (show === "All" || (show === "Unread" ? unread(channel) > 0 || channel.id === id : channel.name !== DIRECT)));
   const known = new Set(channels.filter((channel) => mine.includes(channel) && channel.name === DIRECT).map(other));
   const people = show === "All" ? team.filter((person) => person.id !== user.id && !known.has(person.id) && fits(person.name)) : [];
-  const start = (personId: string) => {
-    const old = channels.find((channel) => channel.name === DIRECT && other(channel) === personId);
-    if (old) return go({ page: "chat", id: old.id });
-    const channel: Channel = { id: newId(), name: DIRECT, open: false, memberIds: [user.id, personId], by: user.id, lastAt: Date.now(), lastBy: user.id, createdAt: Date.now(), count: 0 };
-    return run(saveItem(who, "channels", channel).then(() => go({ page: "chat", id: channel.id })));
-  };
+  const start = (personId: string) => run(chatWith({ who, channels }, personId).then((chat) => go({ page: "chat", id: chat })));
   const line = (channel: Channel) => {
     const count = unread(channel);
     const own = channel.lastBy === user.id;

@@ -5,7 +5,7 @@ import { parseBlocks, parseInline, plainText } from "./richText.ts";
 import { parseRoute, routeHash } from "./route.ts";
 import { answered, askText, GENERAL, sectionsFor, SERVICES } from "./questions.ts";
 import { STARTER_TEMPLATES } from "./starterTemplates.ts";
-import { addDays, addMonth, canChangeStatus, canEditTask, canSetStatus, changeNotices, clientUpdate, csv, deadlineTone, describeChange, editedFields, hours, nextRound, readTags, safeUrl, tasksFromTemplate, templateFromTasks, timeAgo, whatsappLink, formatDate, isOverdue, isoDay, sortByDueDate, today, weekDays, weekSpan } from "./utils.ts";
+import { addDays, addMonth, canChangeStatus, canEditTask, canSetStatus, changeNotices, clientUpdate, csv, deadlineTone, describeChange, editedFields, gmailLink, hours, loginMail, mailLink, nextRound, readTags, safeUrl, tasksFromTemplate, templateFromTasks, timeAgo, whatsappLink, formatDate, isOverdue, isoDay, sortByDueDate, today, weekDays, weekSpan } from "./utils.ts";
 
 // Early morning in India is still yesterday in UTC.
 assert.equal(isoDay(new Date(2026, 11, 23, 0, 30)), "2026-12-23");
@@ -109,6 +109,13 @@ assert.deepEqual(readTags("SEO, seo , , Web "), ["seo", "web"]);
 
 // Text that leaves the app
 assert.equal(csv([["=1+1", 'a "b", c', 5, -3]]), "\ufeff'=1+1,\"a \"\"b\"\", c\",5,-3");
+const mail = { name: "Asha Rao", email: "a@x.test", company: "Co", link: "https://o.test", from: "Boss" };
+assert.match(loginMail({ ...mail, password: "p&1" }).text, /^Hi Asha,[^]*Email: a@x\.test\nFirst password: p&1\n[^]*Boss$/);
+assert.match(loginMail(mail).text, /Forgot password/);
+assert.doesNotMatch(loginMail(mail).text, /First password/);
+assert.equal(new URL(gmailLink("b@x.test", "a+1@x.test", "S&T", "p&1\nx#")).searchParams.get("body"), "p&1\nx#");
+assert.equal(new URL(gmailLink("b@x.test", "a+1@x.test", "S&T", "x")).searchParams.get("to"), "a+1@x.test");
+assert.equal(mailLink("a@x.test", "S&T", "1\n2"), "mailto:a%40x.test?subject=S%26T&body=1%0D%0A2");
 assert.equal(whatsappLink("+91 98-7", "a & b"), "https://wa.me/91987?text=a%20%26%20b");
 assert.ok(clientUpdate({ name: "Acme", contactName: "" }, [], "Us").includes("No open work"));
 assert.equal(safeUrl("javascript:alert(1)"), "");

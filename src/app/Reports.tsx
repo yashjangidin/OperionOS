@@ -2,6 +2,7 @@ import { Download, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { deleteTime, watchTime } from "../services/workspace";
 import { useApp } from "./AppContext";
+import { routeHash } from "./route";
 import type { Task, TimeEntry } from "./types";
 import { download, Loading, Meter, PageHead, useWatch } from "./ui";
 import { useProgress } from "./useProgress";
@@ -135,7 +136,10 @@ export default function Reports() {
           <tbody>
             {people.map((person) => (
               <tr key={person.id}>
-                <td>{lookup.get(person.id)?.active === false ? `${person.name} (removed)` : person.name}</td>
+                <td>
+                  <a href={routeHash({ page: "team", id: person.id })}>{person.name}</a>
+                  {lookup.get(person.id)?.active === false && " (no access)"}
+                </td>
                 <td>
                   <span className="meter-cell">
                     <Meter value={person.open / most} label={`Open work of ${person.name}`} />

@@ -1,16 +1,16 @@
-import { MessageCircle, Plus, UserPlus } from "lucide-react";
+import { Plus, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { clearNotices, deleteItem, markAllRead, markRead, savePrefs, updateMember, watchDays } from "../services/workspace";
+import { clearNotices, deleteItem, markAllRead, markRead, savePrefs } from "../services/workspace";
 import { useApp } from "./AppContext";
 import { MyDay, QuickTask, TeamDay } from "./Day";
 import { NudgeRow } from "./Helper";
-import { go, type Page, routeHash } from "./route";
+import { type Page, routeHash } from "./route";
 import { type TaskGroup, TaskTable } from "./TaskTable";
-import type { Day, Member, Project, Role, Task } from "./types";
-import { Avatar, Loading, Meter, PageHead, ProjectDot, Squiggle, useWatch } from "./ui";
+import type { Project, Task } from "./types";
+import { Avatar, Meter, PageHead, ProjectDot, Squiggle } from "./ui";
 import { useProgress } from "./useProgress";
 import { useTaskView } from "./views";
-import { addDays, canEditTask, COLUMNS, firstName, formatDate, formatToday, greeting, isOverdue, memberUpdate, plural, sortByDueDate, timeAgo, today } from "./utils";
+import { addDays, canEditTask, firstName, formatDate, formatToday, greeting, isOverdue, plural, sortByDueDate, timeAgo, today } from "./utils";
 
 export function Home() {
   const { user, workspace, manager, owner, projects, tasks, members, days, nudges, open } = useApp();
@@ -197,9 +197,9 @@ export function Projects() {
   );
 }
 
-export function MyTasks() {
-  const { user, tasks, open } = useApp();
-  const { shown, bar, config } = useTaskView({ tasks: tasks.filter((task) => task.employeeIds.includes(user.id)), show: { columns: true } });
+// Tasks by the day they are due.
+export function DueList({ tasks }: { tasks: Task[] }) {
+  const { shown, bar, config } = useTaskView({ tasks, show: { columns: true } });
   const now = today();
   const week = addDays(now, 7);
   const groups: TaskGroup[] = [];
@@ -216,12 +216,6 @@ export function MyTasks() {
   add("done", "Completed", (task) => task.status === "completed");
   return (
     <>
-      <PageHead title="My tasks">
-        <button className="primary-button" type="button" onClick={() => open({ kind: "task", projectId: null })}>
-          <Plus size={16} />
-          Private task
-        </button>
-      </PageHead>
       {bar}
       {groups.length ? (
         <section className="card">
@@ -230,6 +224,21 @@ export function MyTasks() {
       ) : (
         <div className="empty-state">No tasks here.</div>
       )}
+    </>
+  );
+}
+
+export function MyTasks() {
+  const { user, tasks, open } = useApp();
+  return (
+    <>
+      <PageHead title="My tasks">
+        <button className="primary-button" type="button" onClick={() => open({ kind: "task", projectId: null })}>
+          <Plus size={16} />
+          Private task
+        </button>
+      </PageHead>
+      <DueList tasks={tasks.filter((task) => task.employeeIds.includes(user.id))} />
     </>
   );
 }
@@ -311,174 +320,6 @@ export function Inbox() {
           <p className="muted">No messages. New tasks, comments and approvals show up here.</p>
         )}
       </section>
-    </>
-  );
-}
-
-function DeleteMember({ member }: { member: Member }) {
-  const { who, tasks, confirm, run } = useApp();
-  const left = tasks.filter((task) => task.status !== "completed" && task.employeeIds.includes(member.id)).length;
-  return (
-    <button
-      className="secondary-button danger"
-      type="button"
-      aria-label={`Delete ${member.name}`}
-      onClick={() =>
-        confirm(
-          "Delete employee",
-          `Delete ${member.name} and their login? They lose access, chat and notifications now, and the login is erased when they next open OperionOS. ${left ? `${plural(left, "open task")} will need someone else. ` : ""}Finished work and messages stay under their name. This cannot be undone.`,
-          () => run(updateMember(who, member.email, { active: false, deleted: true }, `Deleted ${member.name} (${member.email}) and their login`), `${member.name} deleted.`),
-        )
-      }
-    >
-      Delete
-    </button>
-  );
-}
-
-export function Team() {
-  const { who, owner, members, people, tasks, open, confirm, run } = useApp();
-  const paused = people.filter((person) => person.active === false && !person.deleted && person.role !== "employer");
-  const [date, setDate] = useState(today);
-  const { data: days, error } = useWatch<Day[]>((onData, onError) => watchDays(who, true, date, onData, onError), date);
-  return (
-    <>
-      <PageHead title="Team" note={plural(members.length, "member")}>
-        {owner && (
-          <button className="primary-button" type="button" onClick={() => open({ kind: "invite" })}>
-            <UserPlus size={16} />
-            Add employee
-          </button>
-        )}
-      </PageHead>
-      {members.length > 0 && (
-        <section className="card">
-          <div className="dash-head">
-            <h3>{date === today() ? "Today" : formatDate(date)}</h3>
-            <input type="date" aria-label="Day" value={date} max={today()} onChange={(event) => event.target.value && setDate(event.target.value)} />
-          </div>
-          {days ? <TeamDay days={days} date={date} /> : <Loading error={error} />}
-        </section>
-      )}
-      {members.length ? (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Access</th>
-                {COLUMNS.slice(0, 3).map((column) => (
-                  <th className="number" key={column.status}>
-                    {column.title}
-                  </th>
-                ))}
-                <th className="number">Overdue</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((member) => {
-                const own = tasks.filter((task) => task.employeeIds.includes(member.id));
-                return (
-                  <tr key={member.id}>
-                    <td>
-                      <span className="person-cell">
-                        <Avatar person={member} className="person-avatar" />
-                        <span>
-                          <a href={routeHash({ page: "team", find: member.name })} title={`Tasks of ${member.name}`}>
-                            {member.name}
-                          </a>
-                          <small>{[member.designation, member.email].filter(Boolean).join(" · ")}</small>
-                        </span>
-                      </span>
-                    </td>
-                    <td>
-                      {owner ? (
-                        <div className="access-cell">
-                          <select
-                            aria-label={`Access for ${member.name}`}
-                            value={member.role}
-                            onChange={(event) => {
-                              const role = event.target.value as Role;
-                              run(updateMember(who, member.email, { role }, `Gave ${member.name} ${role === "admin" ? "admin" : "team"} access`), `${member.name} updated.`);
-                            }}
-                          >
-                            <option value="employee">Team</option>
-                            <option value="admin">Admin</option>
-                          </select>
-                          <button
-                            className="secondary-button"
-                            type="button"
-                            aria-label={`Pause ${member.name}`}
-                            onClick={() =>
-                              confirm("Pause access", `Pause ${member.name}? They cannot open OperionOS until you give access back. Their login, tasks and chats stay.`, () =>
-                                run(updateMember(who, member.email, { active: false }, `Paused the access of ${member.name}`), `${member.name} paused.`),
-                              )
-                            }
-                          >
-                            Pause
-                          </button>
-                          <DeleteMember member={member} />
-                        </div>
-                      ) : member.role === "admin" ? (
-                        "Admin"
-                      ) : (
-                        "Team"
-                      )}
-                    </td>
-                    {COLUMNS.slice(0, 3).map((column) => (
-                      <td className="number" key={column.status}>
-                        {own.filter((task) => task.status === column.status).length}
-                      </td>
-                    ))}
-                    <td className="number">{own.filter(isOverdue).length}</td>
-                    <td className="row-buttons">
-                      <button
-                        type="button"
-                        title="Task list for WhatsApp"
-                        aria-label={`Message ${member.name} their tasks`}
-                        onClick={() => open({ kind: "message", title: `Tasks for ${member.name}`, phone: member.phone ?? "", text: memberUpdate(member, tasks) })}
-                      >
-                        <MessageCircle size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="empty-state">No team members yet.</div>
-      )}
-      {owner && paused.length > 0 && (
-        <section className="card">
-          <h3>Paused</h3>
-          <ul className="paused-people">
-            {paused.map((member) => (
-              <li key={member.id}>
-                <Avatar person={member} className="person-avatar" />
-                <span>
-                  <strong>{member.name}</strong>
-                  <small>{member.email}</small>
-                </span>
-                <span className="access-cell">
-                  <button className="secondary-button" type="button" aria-label={`Give access back to ${member.name}`} onClick={() => run(updateMember(who, member.email, { active: true }, `Gave ${member.name} access again`), `${member.name} is back. Their old password still works.`)}>
-                    Give access back
-                  </button>
-                  <DeleteMember member={member} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <p className="muted">
-        Team: sees own tasks. Admin: sees and gives out all shared work. Only the owner can delete work and change access.{" "}
-        <button className="link-button" type="button" onClick={() => go({ page: "reports" })}>
-          See workload report
-        </button>
-      </p>
     </>
   );
 }

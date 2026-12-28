@@ -107,8 +107,7 @@ export function Search({ route, room }: { route: Route; room: HTMLElement | null
     keep(text);
     if (typed) remember([typed, ...recent.filter((other) => other.toLowerCase() !== typed.toLowerCase())].slice(0, 6));
     if (item.kind === "Tasks") return openTask(item.id);
-    if (item.kind === "People") return type(item.name, "Tasks");
-    const pages: Record<string, Partial<Route>> = { Projects: { page: "project" }, Clients: { page: "client" }, Docs: { page: "article" }, Spaces: { page: "space" }, Chats: { page: "chat" } };
+    const pages: Record<string, Partial<Route>> = { People: { page: "team" }, Projects: { page: "project" }, Clients: { page: "client" }, Docs: { page: "article" }, Spaces: { page: "space" }, Chats: { page: "chat" } };
     go(item.kind === "Pages" ? { page: item.id as Page } : { ...pages[item.kind], id: item.id });
   };
   const create = () => open({ kind: "task", projectId: manager ? undefined : null, title: typed.slice(0, 200) });
@@ -234,10 +233,12 @@ export function Search({ route, room }: { route: Route; room: HTMLElement | null
                   </section>
                 ))}
                 {!found.length && <div className="empty-state">Nothing found for “{typed}”. Try a name, a project, or words like “today” or “overdue”.</div>}
-                <button className="secondary-button" type="button" onClick={create}>
-                  <Plus size={16} />
-                  Create the task “{typed.length > 40 ? `${typed.slice(0, 40)}…` : typed}”
-                </button>
+                {found[0]?.name.toLowerCase() !== typed.toLowerCase() && (
+                  <button className="secondary-button" type="button" onClick={create}>
+                    <Plus size={16} />
+                    Create the task “{typed.length > 40 ? `${typed.slice(0, 40)}…` : typed}”
+                  </button>
+                )}
               </>
             ) : (
               <>

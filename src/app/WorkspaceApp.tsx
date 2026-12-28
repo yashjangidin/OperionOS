@@ -6,9 +6,9 @@ import { changeTask } from "./actions";
 import { AppProvider, type AppValue, type Dialog, useApp } from "./AppContext";
 import { AuthScreen } from "./AuthScreen";
 import { WrapDialog } from "./Day";
-import { InviteDialog, MessageDialog, TaskDialog } from "./Dialogs";
+import { InviteDialog, LoginMailDialog, MessageDialog, TaskDialog } from "./Dialogs";
 import { Helper } from "./Helper";
-import { Home, Inbox, MyTasks, Projects, Team } from "./Home";
+import { Home, Inbox, MyTasks, Projects } from "./Home";
 import { type Nudge, nudges } from "./nudge";
 import { ProjectView } from "./ProjectView";
 import { go, goOver, leaveOver, parseRoute, type Route, useRoute } from "./route";
@@ -33,6 +33,7 @@ const Articles = lazy(() => import("./Articles"));
 const Reports = lazy(() => import("./Reports"));
 const Time = lazy(() => import("./Reports").then((module) => ({ default: module.Time })));
 const Settings = lazy(() => import("./Settings"));
+const Team = lazy(() => import("./Team"));
 const Chat = lazy(() => import("./Chat"));
 const Goals = lazy(() => import("./Goals"));
 const Dashboards = lazy(() => import("./Dashboards"));
@@ -366,6 +367,7 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
         {route.task && <OpenTask taskId={route.task} key={route.task} tasks={data.tasks} ws={who.ws} onClose={closeTask} />}
         <Suspense fallback={null}>
           {dialog?.kind === "invite" && <InviteDialog onClose={close} onDone={finish} />}
+          {dialog?.kind === "login" && <LoginMailDialog {...dialog} onClose={close} onDone={finish} />}
           {dialog?.kind === "message" && <MessageDialog {...dialog} onClose={close} />}
           {dialog?.kind === "wrap" && <WrapDialog onClose={close} onDone={finish} />}
           {dialog?.kind === "client" && <ClientDialog client={dialog.client} onClose={close} onDone={finish} />}
@@ -437,6 +439,7 @@ function PageBody({ route, data, manager }: { route: Route; data: SessionData; m
     case "settings":
       return <Settings />;
   }
+  if (route.page === "team" && (manager || route.id)) return <Team id={route.id} />;
   if (manager) {
     switch (route.page) {
       case "clients":
@@ -446,8 +449,6 @@ function PageBody({ route, data, manager }: { route: Route; data: SessionData; m
         return <Templates />;
       case "automations":
         return <Automations />;
-      case "team":
-        return <Team />;
       case "reports":
         return <Reports />;
     }

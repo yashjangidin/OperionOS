@@ -13,6 +13,7 @@ const MAIN: Link[] = [
   { page: "home", label: "Home", Icon: House },
   { page: "inbox", label: "Inbox", Icon: Inbox },
   { page: "tasks", label: "My tasks", Icon: CheckCircle2 },
+  { page: "team", label: "Team", Icon: Users, manager: true },
   { page: "chat", label: "Chat", Icon: MessagesSquare },
   { page: "articles", label: "Docs", Icon: BookOpen },
   { page: "goals", label: "Goals", Icon: Goal },
@@ -26,7 +27,6 @@ const MORE: Link[] = [
   { page: "forms", label: "Forms", Icon: ClipboardList },
   { page: "automations", label: "Automations", Icon: Bot, manager: true },
   { page: "templates", label: "Templates", Icon: LayoutTemplate, manager: true },
-  { page: "team", label: "Team", Icon: Users, manager: true },
   { page: "reports", label: "Reports", Icon: ChartColumn, manager: true },
   { page: "trash", label: "Trash", Icon: Trash2 },
   { page: "settings", label: "Settings", Icon: Settings },
@@ -99,7 +99,7 @@ export function Sidebar({ route, unread, onHide, onLeave }: { route: Route; unre
       </div>
       <div className="sidebar-scroll">
         <nav className="sidebar-nav" aria-label="Main">
-          {MAIN.map(link)}
+          {MAIN.filter((item) => manager || !item.manager).map(link)}
         </nav>
         {branch("more", <span className="tree-name">More</span>, <nav className="sidebar-nav" aria-label="More">{moreLinks.map(link)}</nav>)}
         {favourites.length > 0 &&

@@ -1,11 +1,21 @@
 // Everything that happens when a task changes: history, inbox messages, time per status, the next round of a repeating
 // task, tasks that were waiting for it, and automations. Every view saves through here.
-import { addComment, createTasks, notify, updateTask, type Who } from "../services/workspace";
-import type { Automation, Member, Project, Task, Workspace } from "./types";
+import { addComment, createTasks, notify, saveItem, updateTask, type Who } from "../services/workspace";
+import { DIRECT } from "./chats";
+import type { Automation, Channel, Member, Project, Task, Workspace } from "./types";
 import { canEditTask, changeNotices, describeChange, newId, nextRound, today } from "./utils";
 import { automationPatch, blocking, matching, openBlockers, pushedDates, stageOf, timeInStages } from "./work";
 
 export type Ctx = { who: Who; user: Member; workspace: Workspace; projects: Project[]; tasks: Task[]; automations: Automation[]; nameOf: (id: string) => string };
+
+// The chat with one person: the one there is, else a new one. Gives its id.
+export async function chatWith({ who, channels }: { who: Who; channels: Channel[] }, personId: string) {
+  const old = channels.find((channel) => channel.name === DIRECT && channel.memberIds.includes(personId));
+  if (old) return old.id;
+  const channel: Channel = { id: newId(), name: DIRECT, open: false, memberIds: [who.id, personId], by: who.id, lastAt: Date.now(), lastBy: who.id, createdAt: Date.now(), count: 0 };
+  await saveItem(who, "channels", channel);
+  return channel.id;
+}
 
 export function newTask(ctx: Ctx, part: Partial<Task> & Pick<Task, "title">): Task {
   return {

@@ -291,6 +291,29 @@ export function whatsappLink(phone: string, text: string) {
   return `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
 }
 
+// The mail with a login. Without a password it explains how to set one.
+export function loginMail({ name, email, password, company, link, from }: { name: string; email: string; password?: string; company: string; link: string; from: string }) {
+  return {
+    subject: `Your ${company} login for OperionOS`,
+    text: `Hi ${firstName(name)},
+
+${company} uses OperionOS for tasks and projects. This is your login:
+
+Website: ${link}
+Email: ${email}
+${password ? `First password: ${password}
+
+Please change the password in Settings after you sign in.` : `
+To set your password, press "Forgot password?" on the sign-in page. The link comes by email, check Spam too.`}
+
+${from}`,
+  };
+}
+// Both open a finished mail; it goes out when the person presses send there. Gmail opens in the account `from`.
+export const mailLink = (to: string, subject: string, text: string) => `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\n/g, "\r\n"))}`;
+export const gmailLink = (from: string, to: string, subject: string, text: string) =>
+  `https://mail.google.com/mail/?authuser=${encodeURIComponent(from)}&view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+
 // Typed web address -> safe link, or "" (never javascript: and friends).
 export function safeUrl(value: string) {
   const text = value.trim();

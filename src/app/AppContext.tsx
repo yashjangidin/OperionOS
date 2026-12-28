@@ -6,6 +6,7 @@ import type { SessionData } from "./useSession";
 
 export type Dialog =
   | { kind: "invite" }
+  | { kind: "login"; member: Pick<Member, "name" | "email" | "phone">; password?: string } // password: only right after adding someone
   | { kind: "project"; project?: Project; clientId?: string; templateId?: string; spaceId?: string }
   | { kind: "client"; client?: Client }
   | { kind: "template"; template?: Template }
