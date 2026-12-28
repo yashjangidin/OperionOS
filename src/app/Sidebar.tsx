@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { signOutFirebase } from "../services/firebaseAuth";
 import { savePrefs } from "../services/workspace";
 import { useApp } from "./AppContext";
+import { Doom } from "./Doom";
 import { unreadIn } from "./chats";
 import { type Page, type Route, routeHash } from "./route";
 import type { Project } from "./types";
@@ -168,6 +169,7 @@ export function Sidebar({ route, unread, onHide, onLeave }: { route: Route; unre
         </div>
         <nav aria-label="Projects">{loose.map(projectLink)}</nav>
       </div>
+      <Doom />
       <div className="sidebar-user">
         <a href="#/settings" title="Your settings">
           <Avatar person={user} className="person-avatar" />

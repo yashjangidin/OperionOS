@@ -3,6 +3,8 @@ import { changePassword } from "../services/firebaseAuth";
 import { exportAll, renameCompany, savePrefs, updateMember, watchAudit } from "../services/workspace";
 import { useApp } from "./AppContext";
 import { DesktopAlerts } from "./Helper";
+import { chime } from "./sound";
+import { deviceIsStill, motionOn, setMotion } from "./theme";
 import type { AuditEntry } from "./types";
 import { download, Loading, PageHead, PasswordField, useSubmit, useWatch } from "./ui";
 import { field, today } from "./utils";
@@ -72,6 +74,28 @@ function Alerts() {
           <input type="checkbox" checked={prefs.chatAlerts !== false} onChange={(event) => run(savePrefs(who, { chatAlerts: event.target.checked }), event.target.checked ? "Chat notifications are on." : "Chat notifications are off.")} />
           Also for chat messages
         </label>
+        <label className="check">
+          <input type="checkbox" checked={prefs.sounds !== false} onChange={(event) => run(savePrefs(who, { sounds: event.target.checked }), event.target.checked ? "Sounds are on." : "Sounds are off.")} />
+          Sounds for new tasks and reminders
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={prefs.watcher !== false} onChange={(event) => run(savePrefs(who, { watcher: event.target.checked }), event.target.checked ? "He is watching." : "He is gone.")} />
+          The watcher may show up now and then
+        </label>
+        {deviceIsStill() && (
+          <label className="check">
+            <input type="checkbox" defaultChecked={motionOn()} onChange={(event) => setMotion(event.target.checked)} />
+            Play animations here, although this device has them switched off
+          </label>
+        )}
+        <div className="page-actions">
+          <button className="secondary-button" type="button" onClick={() => chime("task")}>
+            Hear new task
+          </button>
+          <button className="secondary-button" type="button" onClick={() => chime("reminder")}>
+            Hear reminder
+          </button>
+        </div>
       </div>
     </section>
   );

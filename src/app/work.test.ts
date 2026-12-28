@@ -5,6 +5,7 @@ import { marks, search, taskWords } from "./find.ts";
 import { suggest, sumDay } from "./plan.ts";
 import { doneToday, fresh, nudges, reason, sumUp, uninformed } from "./nudge.ts";
 import { readDate, readLine } from "./quick.ts";
+import { doom, leftOf, nextTime, quickTimes, readReminder, whenText } from "./remind.ts";
 import type { Automation, Channel, Client, Day, Field, Member, Project, Task } from "./types.ts";
 import { addDays, addMonth, canEditTask, firstName, nextDay, nextRound, today } from "./utils.ts";
 import { automationPatch, columnsFor, criticalPath, descendants, fieldNumber, fieldText, filterTasks, formula, goalProgress, groupTasks, importRows, makesLoop, matching, nest, NO_FILTER, openBlockers, orderBefore, parseCsv, pushedDates, readDay, sortTasks, stageOf, timeInStages } from "./work.ts";
@@ -235,5 +236,34 @@ const noon = new Date(2026, 11, 24, 12).getTime();
 assert.equal(dayName(noon - 3_600_000, noon), "Today");
 assert.equal(dayName(noon - 86_400_000, noon), "Yesterday");
 assert.equal(length(65), "1:05");
+
+{
+  const now = new Date(2026, 11, 28, 15, 30).getTime(); // a Monday
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+  assert.deepEqual(readReminder("Send report at 4", now), { text: "Send report", at: at(28, 16) });
+  assert.deepEqual(readReminder("Call Rao 9:15am", now), { text: "Call Rao", at: at(29, 9, 15) }); // passed today
+  assert.deepEqual(readReminder("Call Rao in 20 min", now), { text: "Call Rao", at: now + 1_200_000 });
+  assert.deepEqual(readReminder("Buy 12 chairs", now), { text: "Buy 12 chairs", at: 0 });
+  assert.deepEqual(readReminder("Check 30:99", now), { text: "Check 30:99", at: 0 });
+  assert.equal(new Date(readReminder("Call Rao tomorrow 4pm").at).getHours(), 16);
+  assert.equal(readReminder("Call Rao tomorrow 4pm").text, "Call Rao");
+  assert.equal(whenText(at(29, 9), now), "Tomorrow, 9:00 AM");
+  assert.ok(quickTimes("", at(28, 19)).every((item) => item.label !== "This evening"));
+  assert.equal(quickTimes("", now).find((item) => item.label === "Next Monday")?.at, new Date(2027, 0, 4, 9).getTime());
+  // Snoozed by an hour, it still comes back at its own time.
+  assert.equal(nextTime({ at: at(28, 10), base: at(28, 9), repeat: "daily" }, now), at(29, 9));
+  assert.equal(nextTime({ at: at(1, 9), repeat: "weekdays" }, now), at(29, 9));
+  const day = (due: string, extra = {}) => task(due, { dueDate: due, employeeIds: ["me"], ...extra });
+  assert.deepEqual([doom([], "me", true, now).stage, doom([day("2026-12-28", { status: "completed" })], "me", true, now).stage], ["calm", "calm"]);
+  assert.equal(doom([day("2026-12-30"), day("2026-12-28")], "me", false, now).words, "08:30:00");
+  assert.equal(doom([day("2026-12-30")], "me", false, now).words, "2 days 08:30:00");
+  assert.equal(doom([day("2026-12-26")], "me", false, now).words, "2 days late");
+  assert.equal(doom([day("2026-12-26")], "you", false, now).task, undefined); // someone else's
+  assert.equal(doom([day("2026-12-26")], "you", true, now).stage, "late");
+  assert.equal(doom([day("2026-12-26", { isPrivate: true }), day("2026-12-30", { employeeIds: ["you"] })], "you", true, now).stage, "near");
+  const main = task("a", { subtasks: [{ id: "1", title: "x", done: true }, { id: "2", title: "y", done: false }] });
+  const left = leftOf(main, [main, task("b", { parentId: "a" }), task("c", { parentId: "a", status: "completed" })]);
+  assert.deepEqual([left.total, left.done, left.steps.length, left.parts.length], [4, 2, 1, 1]);
+}
 
 console.log("ALL PASSED");

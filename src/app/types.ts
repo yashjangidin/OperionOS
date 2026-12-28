@@ -123,11 +123,11 @@ export type Goal = { id: string; name: string; description: string; folder: stri
 export type Card = { id: string; kind: string; title: string; projectId: string; text?: string; wide?: boolean };
 export type Dashboard = { id: string; name: string; cards: Card[]; createdAt: number };
 export type SavedView = { id: string; name: string; kind: string; scope: string; shared: boolean; by: string; config: string; createdAt: number }; // config = JSON of ViewConfig
-export type Prefs = { favorites?: string[]; notepad?: string; readAt?: Record<string, number>; closed?: string[]; muted?: string[]; chatAlerts?: boolean }; // muted = ids of chats
+export type Prefs = { favorites?: string[]; notepad?: string; readAt?: Record<string, number>; closed?: string[]; muted?: string[]; chatAlerts?: boolean; sounds?: boolean; watcher?: boolean }; // muted = ids of chats
 // One person's working day; id = date_person. Task names are left out, because a plan can hold private tasks.
 export type Day = { id: string; by: string; date: string; plan?: string[]; stuck?: Record<string, { text: string; at: number }>; startedAt?: number; endedAt?: number; finished?: number; note?: string };
 export type Timer = { taskId: string; taskTitle: string; projectId: string; startedAt: number };
-export type Reminder = { id: string; text: string; at: number; taskId: string; by: string; createdAt: number };
+export type Reminder = { id: string; text: string; at: number; taskId: string; by: string; createdAt: number; repeat?: Repeat; base?: number }; // base = the own time of a repeating one that was snoozed
 export type Channel = { id: string; name: string; open: boolean; memberIds: string[]; projectId?: string; by: string; lastAt: number; lastBy: string; createdAt: number; lastText?: string; count?: number; read?: Record<string, { at: number; n: number }> }; // read = per person the time of the last message seen, and how many
 export type Media = { id: string; kind: "image" | "audio"; w?: number; h?: number; seconds?: number }; // the photo or sound itself is in the channel's `files`
 export type Message = { id: string; text: string; by: string; createdAt: number; media?: Media; edited?: boolean; replyTo?: string; reactions?: Record<string, string[]> };

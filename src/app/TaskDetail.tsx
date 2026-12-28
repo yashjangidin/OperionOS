@@ -1,4 +1,4 @@
-import { Check, Link2, Pencil, Play, Square, X } from "lucide-react";
+import { Bell, Check, Link2, Pencil, Play, Square, X } from "lucide-react";
 import { useState } from "react";
 import { addComment, addTime, changeComment, deleteComment, deleteTask, editComment, switchTimer, watchFeed, watchTaskTime } from "../services/workspace";
 import { addTasks, automate, changeTask, newTask } from "./actions";
@@ -83,10 +83,10 @@ export function TaskDetail({ task, onClose }: { task: Task; onClose: () => void 
             <button className="icon-button" type="button" title="Copy link" aria-label="Copy link" onClick={() => run(navigator.clipboard.writeText(window.location.href), "Link copied.")}>
               <Link2 size={17} />
             </button>
+            <button className="icon-button" type="button" title="Remind me" aria-label="Remind me" onClick={() => open({ kind: "reminder", taskId: task.id, text: task.title })}>
+              <Bell size={17} />
+            </button>
             <Menu label="Task actions">
-              <button type="button" onClick={() => open({ kind: "reminder", taskId: task.id, text: task.title })}>
-                Remind me
-              </button>
               {canEdit && (
                 <>
                   <button type="button" onClick={() => run(addTasks(app, copyTasks(app, [task, ...family], {}, " (copy)")), "Copied.")}>

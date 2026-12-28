@@ -1,9 +1,8 @@
-// Spaces with their folders, and the windows that set up a project: statuses, custom fields, import. Also reminders and the trash.
+// Spaces with their folders, and the windows that set up a project: statuses, custom fields, import. Also the trash.
 import { ArrowDown, ArrowUp, FolderKanban, Pencil, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { changeItem, deleteItem, deleteTask, saveItem, updateProject, watchTrash } from "../services/workspace";
 import { addTasks, newTask } from "./actions";
-import { turnAlerts } from "./alerts";
 import { useApp } from "./AppContext";
 import { type DialogProps, RowsField } from "./Dialogs";
 import { QuickInput, Star } from "./pickers";
@@ -295,37 +294,6 @@ export function ImportDialog({ project, onClose, onDone }: DialogProps & { proje
         {error}
         <button className="primary-button" type="submit" disabled={busy}>
           {busy ? "Importing..." : "Import"}
-        </button>
-      </form>
-    </Modal>
-  );
-}
-
-export function ReminderDialog({ taskId = "", text = "", onClose, onDone }: DialogProps & { taskId?: string; text?: string }) {
-  const { who } = useApp();
-  const [soon] = useState(() => {
-    const date = new Date(Date.now() + 3_600_000);
-    date.setMinutes(0, 0, 0);
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-  });
-  const { busy, error, onSubmit } = useSubmit(async (form) => {
-    const at = new Date(field(form, "at")).getTime();
-    if (!field(form, "text") || Number.isNaN(at)) throw new Error("Write what and when.");
-    if ("Notification" in window && Notification.permission === "default") void turnAlerts(true);
-    await saveItem(who, "reminders", { id: newId(), text: field(form, "text"), at, taskId, by: who.id, createdAt: Date.now() } as never);
-    onDone("Reminder set.");
-  }, "Could not set the reminder.");
-  return (
-    <Modal title="Remind me" subtitle="It shows in your inbox, and on your desktop while OperionOS is open." onClose={onClose}>
-      <form className="stack" onSubmit={onSubmit}>
-        <input name="text" placeholder="What about?" aria-label="What about" defaultValue={text} maxLength={300} required />
-        <label>
-          When
-          <input name="at" type="datetime-local" defaultValue={soon} required />
-        </label>
-        {error}
-        <button className="primary-button" type="submit" disabled={busy}>
-          Set reminder
         </button>
       </form>
     </Modal>

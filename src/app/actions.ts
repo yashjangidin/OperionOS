@@ -1,12 +1,17 @@
 // Everything that happens when a task changes: history, inbox messages, time per status, the next round of a repeating
 // task, tasks that were waiting for it, and automations. Every view saves through here.
-import { addComment, createTasks, notify, saveItem, updateTask, type Who } from "../services/workspace";
+import { addComment, changeItem, createTasks, deleteItem, notify, saveItem, updateTask, type Who } from "../services/workspace";
 import { DIRECT } from "./chats";
-import type { Automation, Channel, Member, Project, Task, Workspace } from "./types";
+import { nextTime } from "./remind";
+import type { Automation, Channel, Member, Project, Reminder, Task, Workspace } from "./types";
 import { canEditTask, changeNotices, describeChange, newId, nextRound, today } from "./utils";
 import { automationPatch, blocking, matching, openBlockers, pushedDates, stageOf, timeInStages } from "./work";
 
 export type Ctx = { who: Who; user: Member; workspace: Workspace; projects: Project[]; tasks: Task[]; automations: Automation[]; nameOf: (id: string) => string };
+
+// A repeating reminder moves on to its next time, any other one is gone.
+export const finishReminder = (who: Who, reminder: Reminder) =>
+  reminder.repeat ? changeItem(who, "reminders", reminder.id, { at: nextTime(reminder), base: 0 }) : deleteItem(who, "reminders", reminder.id);
 
 // The chat with one person: the one there is, else a new one. Gives its id.
 export async function chatWith({ who, channels }: { who: Who; channels: Channel[] }, personId: string) {

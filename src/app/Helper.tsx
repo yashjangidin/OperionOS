@@ -1,7 +1,8 @@
 // Opi, the helper in the corner: watches the deadlines, says what needs attention and cheers for finished work.
 import { Bell, BellOff, Check, Clock3, X } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { deleteItem, notify, switchTimer } from "../services/workspace";
+import { type CSSProperties, type RefObject, useEffect, useRef, useState } from "react";
+import { notify, switchTimer } from "../services/workspace";
+import { finishReminder } from "./actions";
 import { turnAlerts, useAlertState, useChatAlerts, useDesktopAlerts } from "./alerts";
 import { useApp } from "./AppContext";
 import { counts, doneToday, type Kind, type Nudge, reason, sumUp } from "./nudge";
@@ -13,10 +14,10 @@ import { firstStage, toStage } from "./work";
 type Mood = "calm" | "alert" | "urgent" | "cheer";
 const MOUTHS: Record<Mood, string> = { calm: "M29 50q7 6 14 0", alert: "M31 51h10", urgent: "M31 53q5-6 10 0", cheer: "M28 48q8 12 16 0z" };
 
-export function Mascot({ mood, size = 72 }: { mood: Mood; size?: number }) {
-  const ref = useRef<SVGSVGElement>(null);
-  // The eyes follow the pointer.
+// The eyes follow the pointer: `--look` on the drawing says where to.
+export function useLook(ref: RefObject<SVGSVGElement | null>, on = true) {
   useEffect(() => {
+    if (!on) return undefined;
     let frame = 0;
     const look = (event: PointerEvent) => {
       cancelAnimationFrame(frame);
@@ -34,7 +35,12 @@ export function Mascot({ mood, size = 72 }: { mood: Mood; size?: number }) {
       cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", look);
     };
-  }, []);
+  }, [ref, on]);
+}
+
+export function Mascot({ mood, size = 72 }: { mood: Mood; size?: number }) {
+  const ref = useRef<SVGSVGElement>(null);
+  useLook(ref);
   return (
     <svg className={`mascot ${mood}`} ref={ref} width={size} height={size} viewBox="0 0 72 76" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <ellipse className="m-shadow" cx="36" cy="73" rx="17" ry="2.5" />
@@ -79,11 +85,11 @@ export function useNextStep(task?: Task) {
 
 // One thing that needs attention, with the next step as a button. `first` is the large one on top.
 export function NudgeRow({ nudge, onOpen, first }: { nudge: Nudge; onOpen?: () => void; first?: boolean }) {
-  const { who, user, tasks, projects, timer, run, open, openTask, later } = useApp();
+  const { who, user, tasks, projects, reminders, timer, run, open, openTask, later } = useApp();
   const task = tasks.find((item) => item.id === nudge.taskId);
   const step = useNextStep(task);
   const act = (() => {
-    if (nudge.reminderId) return { label: "Done", go: () => run(deleteItem(who, "reminders", nudge.reminderId!), "Reminder done.") };
+    if (nudge.reminderId) return { label: "Done", go: () => run(finishReminder(who, reminders.find((item) => item.id === nudge.reminderId)!), "Reminder done.") };
     if (nudge.id === "timer") return { label: "Stop", go: () => run(switchTimer(who, timer, null), "Time saved.") };
     if (nudge.id === "day/start") return { label: "Plan", go: () => (onOpen?.(), go({ page: "home" }), window.scrollTo(0, 0)) };
     if (nudge.id === "day/end") return { label: "Wrap up", go: () => (onOpen?.(), open({ kind: "wrap" })) };
@@ -155,12 +161,36 @@ export function DesktopAlerts() {
 
 const FEW = 4; // under the first one, so the list stays short
 // Is something to press under the helper, where it stands when it is fully out?
-function covers(box: HTMLElement) {
-  const { right, bottom } = box.getBoundingClientRect();
+function covers(box: HTMLElement, side: "left" | "right") {
+  const { left, right, bottom } = box.getBoundingClientRect();
   const size = window.innerWidth <= 820 ? 58 : 72;
   return [4, size / 2, size - 4].some((x) =>
-    [4, size / 2, size - 4].some((y) => document.elementsFromPoint(right - x, bottom - y).some((item) => !box.contains(item) && item.closest("button, a, input, select, textarea, label"))),
+    [4, size / 2, size - 4].some((y) => document.elementsFromPoint(side === "right" ? right - x : left + x, bottom - y).some((item) => !box.contains(item) && item.closest("button, a, input, select, textarea, label"))),
   );
+}
+// Steps aside when it would cover a button, and comes back when the place is free.
+export function useAside(box: RefObject<HTMLElement | null>, side: "left" | "right") {
+  const [aside, setAside] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const look = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => box.current && setAside(covers(box.current, side)), 160);
+    };
+    const own = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest(".helper, .doom");
+    const watch = new MutationObserver((changes) => changes.some((change) => !own(change.target)) && look());
+    watch.observe(document.body, { childList: true, subtree: true });
+    look();
+    window.addEventListener("scroll", look, { passive: true, capture: true });
+    window.addEventListener("resize", look);
+    return () => {
+      window.clearTimeout(timer);
+      watch.disconnect();
+      window.removeEventListener("scroll", look, { capture: true });
+      window.removeEventListener("resize", look);
+    };
+  }, [box, side]);
+  return aside;
 }
 let greeted = ""; // who was, once per visit
 
@@ -170,9 +200,9 @@ export function Helper({ now }: { now: number }) {
   const [bubble, setBubble] = useState<{ text: string; cheer?: boolean } | null>(null);
   const [kind, setKind] = useState<Kind | null>(null);
   const [all, setAll] = useState(false);
-  const [aside, setAside] = useState(false);
   const alerts = useAlertState();
   const box = useRef<HTMLDivElement>(null);
+  const aside = useAside(box, "right");
   useDesktopAlerts(user.id, nudges, notices, nameOf, now);
   useChatAlerts(user.id, channels, nameOf, prefs);
 
@@ -191,7 +221,7 @@ export function Helper({ now }: { now: number }) {
   const known = useRef<Set<string> | null>(null);
   const before = useRef(done);
   useEffect(() => {
-    const pressing = nudges.filter((item) => item.level > 1);
+    const pressing = nudges.filter((item) => item.level > 1 && !item.reminderId); // those have a card of their own
     const news = pressing.filter((item) => known.current && !known.current.has(`${item.id}/${item.level}`));
     known.current = new Set([...(known.current ?? []), ...pressing.map((item) => `${item.id}/${item.level}`)]);
     if (done > before.current) setBubble({ text: left ? `Nice. ${plural(done, "task")} done today.` : `Nice. ${plural(done, "task")} done today, and nothing urgent left.`, cheer: true });
@@ -205,25 +235,6 @@ export function Helper({ now }: { now: number }) {
     const timer = window.setTimeout(() => setBubble(null), bubble.cheer ? 4500 : 8000);
     return () => window.clearTimeout(timer);
   }, [bubble]);
-  // Steps aside when it would cover a button, and comes back when the place is free.
-  useEffect(() => {
-    let timer = 0;
-    const look = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => box.current && setAside(covers(box.current)), 160);
-    };
-    const watch = new MutationObserver((changes) => changes.some((change) => !box.current?.contains(change.target)) && look());
-    watch.observe(document.body, { childList: true, subtree: true });
-    look();
-    window.addEventListener("scroll", look, { passive: true, capture: true });
-    window.addEventListener("resize", look);
-    return () => {
-      window.clearTimeout(timer);
-      watch.disconnect();
-      window.removeEventListener("scroll", look, { capture: true });
-      window.removeEventListener("resize", look);
-    };
-  }, []);
   useEffect(() => {
     if (!open) return undefined;
     const press = (event: PointerEvent) => event.target instanceof Element && !event.target.closest(".helper, .modal-backdrop, .toast") && setOpen(false);

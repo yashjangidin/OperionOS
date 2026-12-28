@@ -8,16 +8,19 @@ import { AppProvider, type AppValue, type Dialog, useApp } from "./AppContext";
 import { AuthScreen } from "./AuthScreen";
 import { WrapDialog } from "./Day";
 import { InviteDialog, LoginMailDialog, MemberDialog, MessageDialog, TaskDialog } from "./Dialogs";
+import { Doom } from "./Doom";
 import { Helper } from "./Helper";
 import { Home, Inbox, MyTasks, Projects } from "./Home";
 import { type Nudge, nudges } from "./nudge";
 import { ProjectView } from "./ProjectView";
 import { go, goOver, leaveOver, parseRoute, type Route, useRoute } from "./route";
+import { ReminderCards, ReminderDialog, useDueReminders, useTaskSound } from "./Reminders";
 import { openSearch, Search } from "./Search";
 import { Sidebar } from "./Sidebar";
-import { FieldsDialog, ImportDialog, ReminderDialog, SpaceDialog, SpacePage, StagesDialog, Trash } from "./Spaces";
+import { FieldsDialog, ImportDialog, SpaceDialog, SpacePage, StagesDialog, Trash } from "./Spaces";
 import { TaskDetail } from "./TaskDetail";
-import type { Day, Reminder, Task } from "./types";
+import type { Day, Task } from "./types";
+import { Watcher } from "./Watcher";
 import { isDark, toggleTheme } from "./theme";
 import { ErrorBoundary, Loading, Logo, Modal, useWatch } from "./ui";
 import { type SessionData, useSession } from "./useSession";
@@ -133,10 +136,11 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
   const { hidden, hide, showAll } = useHidden(user.id);
   const date = isoDay(new Date(now));
   const { data: days } = useWatch<Day[]>((onData, onError) => watchDays(who, manager, date, onData, onError), `${manager}/${date}`);
+  const due = useDueReminders(data.reminders);
   const pressing = useMemo(
     () => nudges({ user, employerId: workspace.employerId, tasks: data.tasks, projects: data.projects, reminders: data.reminders, timer: data.timer, nameOf, now: Date.now(), days, members, clients: data.clients }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user, workspace, data.tasks, data.projects, data.reminders, data.timer, data.clients, days, members, lookup, now],
+    [user, workspace, data.tasks, data.projects, data.reminders, data.timer, data.clients, days, members, lookup, now, due.length],
   );
   const urgent = useMemo(() => pressing.filter((item) => !(hidden[`${item.id}/${item.level}`] > Date.now())), [pressing, hidden]);
   useEffect(() => {
@@ -155,7 +159,7 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
     window.addEventListener("scroll", keep, { passive: true });
     return () => window.removeEventListener("scroll", keep);
   }, [finding]);
-  const due = useDueReminders(data.reminders, (reminder) => setMessage(`Reminder: ${reminder.text}`));
+  useTaskSound(data.tasks, user.id, data.prefs.sounds !== false);
   const unread = notices.filter((notice) => !notice.read).length + due.length;
 
   useEffect(() => {
@@ -354,6 +358,9 @@ function Workspace({ data, syncError }: { data: SessionData; syncError: string }
           </div>
         </main>
         <Helper now={now} />
+        <Doom small />
+        <Watcher />
+        <ReminderCards due={due} />
         {/* Above every window, so a failed save is never hidden behind one. */}
         <div className="toast">
           {error ? (
@@ -483,27 +490,6 @@ function OpenTask({ taskId, tasks, ws, onClose }: { taskId: string; tasks: Task[
       </Modal>
     );
   return task && <TaskDetail task={task} onClose={onClose} />;
-}
-
-// Reminders whose time has come; each is announced once per visit.
-const announced = new Set<string>();
-export function useDueReminders(reminders: Reminder[], announce: (reminder: Reminder) => void) {
-  const [now, setNow] = useState(Date.now);
-  const waiting = reminders.filter((item) => item.at > now).sort((a, b) => a.at - b.at)[0];
-  useEffect(() => {
-    if (!waiting) return undefined;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(3_600_000, Math.max(0, waiting.at - Date.now()) + 50));
-    return () => window.clearTimeout(timer);
-  }, [waiting?.id, waiting?.at, now]);
-  const due = reminders.filter((item) => item.at <= now);
-  useEffect(() => {
-    for (const item of due) {
-      if (announced.has(item.id)) continue;
-      announced.add(item.id);
-      announce(item);
-    }
-  });
-  return due;
 }
 
 // Moves on by itself, so "today" and "late" stay right in a window that is open all day.

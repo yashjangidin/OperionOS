@@ -335,7 +335,8 @@ service cloud.firestore {
         allow update: if isMember(ws) && resource.data.by == uid() && validReminder();
         function validReminder() {
           return request.resource.data.by == uid() && text(request.resource.data.text, 300) && request.resource.data.at is number &&
-            request.resource.data.keys().hasOnly(['text', 'at', 'taskId', 'by', 'createdAt', 'updatedAt']);
+            request.resource.data.keys().hasOnly(['text', 'at', 'taskId', 'by', 'createdAt', 'updatedAt', 'repeat', 'base']) &&
+            request.resource.data.get('repeat', '') in ['', 'daily', 'weekdays', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'] && request.resource.data.get('base', 0) is number;
         }
       }
       // Each person's own day. Managers read them all; task names stay out, only ids are saved.
@@ -352,7 +353,7 @@ service cloud.firestore {
       match /prefs/{person} {
         allow read: if isMember(ws) && person == uid();
         allow create, update: if isMember(ws) && person == uid() && textOrEmpty(request.resource.data.get('notepad', ''), 50000) &&
-          request.resource.data.keys().hasOnly(['favorites', 'notepad', 'readAt', 'closed', 'muted', 'chatAlerts']) &&
+          request.resource.data.keys().hasOnly(['favorites', 'notepad', 'readAt', 'closed', 'muted', 'chatAlerts', 'sounds', 'watcher']) && request.resource.data.get('sounds', true) is bool && request.resource.data.get('watcher', true) is bool &&
           request.resource.data.get('muted', []) is list && request.resource.data.get('muted', []).size() <= 500 && request.resource.data.get('chatAlerts', true) is bool;
       }
       match /timers/{person} {

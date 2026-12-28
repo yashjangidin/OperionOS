@@ -378,6 +378,107 @@ a.item-card:hover { background: var(--soft); transform: translateY(-2px); }
 .found button > small { flex: none; }
 .found mark { color: inherit; background: rgb(166 107 255 / 0.38); border-radius: 4px; }
 
+/* Reminders */
+/* The empty edge is room for the shadows; presses go through it. */
+.remind-side { position: fixed; z-index: 45; top: 72px; right: 0; display: grid; gap: 12px; width: min(420px, 100vw); max-height: calc(100dvh - 72px); padding: 12px 12px 40px; overflow-y: auto; overscroll-behavior: contain; pointer-events: none; }
+.remind-side > * { pointer-events: auto; }
+.remind-card { padding: 14px 16px 16px; background: var(--card); border: 1.5px solid var(--purple); border-radius: 26px; box-shadow: 0 18px 48px rgb(6 17 12 / 0.32); animation: slide 0.35s var(--ease); }
+.remind-card header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.remind-card header small { display: block; font-size: 13px; font-weight: 600; }
+.remind-card header strong { display: block; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.remind-left { margin: 12px 0 0; padding: 12px 14px; background: var(--soft); border-radius: 18px; }
+.remind-left p { margin: 0; font-weight: 600; }
+.remind-left .late { color: var(--bad); }
+.remind-left .meter { margin: 9px 0 3px; }
+.remind-left ul { display: grid; gap: 3px; margin: 7px 0 0; padding: 0; list-style: none; }
+.remind-left li { overflow-wrap: anywhere; }
+.remind-left li small { margin-left: 8px; }
+.remind-card footer { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.remind-later { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
+.remind-later .link-button { min-height: 32px; }
+.remind-when { display: flex; gap: 9px; align-items: center; margin: 0; font-family: var(--serif); font-size: 21px; font-weight: 700; font-feature-settings: "lnum"; }
+.remind-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.stack > .chips { margin-bottom: 0; }
+.reminder-list { margin: 0; padding: 0; list-style: none; }
+.reminder-list li { display: flex; gap: 12px; align-items: center; padding: 10px 0; }
+.reminder-list li + li { border-top: 1px solid var(--rule); }
+.reminder-list li > svg { flex: none; }
+.reminder-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.reminder-list small { display: block; }
+.reminder-list .due > svg, .reminder-list .due small { color: var(--bad); }
+
+/* The doomsday clock. A night sky in both themes. */
+.doom { position: relative; display: flex; flex: none; gap: 10px; align-items: center; min-height: 92px; margin-top: 8px; padding: 6px 12px 6px 8px; overflow: hidden; color: #fff; text-align: left; background: var(--charcoal); border: 1.5px solid var(--line); border-radius: 24px; transition: transform 0.2s var(--ease), box-shadow 0.4s; }
+.doom:hover { transform: translateY(-2px); }
+.doom.near { box-shadow: 0 0 0 1.5px var(--purple); }
+.doom:is(.today, .late) { box-shadow: 0 0 0 1.5px var(--crimson); }
+.doom svg { position: relative; flex: none; width: 78px; height: 78px; overflow: visible; }
+.doom-words { position: relative; min-width: 0; }
+.doom-words strong { display: block; font-family: var(--serif); font-size: 18px; line-height: 1.2; font-feature-settings: "lnum", "tnum"; }
+.doom-words small { display: -webkit-box; margin-top: 3px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #cfe2d9; font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.doom-sky { position: absolute; inset: 0; background: radial-gradient(circle at 24% 60%, rgb(166 107 255 / 0.3), transparent 62%); transition: background 0.6s; }
+.doom:is(.today, .late) .doom-sky { background: radial-gradient(circle at 24% 60%, rgb(163 28 27 / 0.85), transparent 70%); }
+/* Falling stones, more of them as the hour comes closer. */
+.doom-sky i { position: absolute; top: -16px; left: 100%; width: 34px; height: 2.5px; background: linear-gradient(90deg, #fff, var(--purple), transparent); border-radius: 9px; opacity: 0; animation: doom-fall 9s linear infinite; }
+.doom-sky i:nth-child(2) { left: 74%; animation-delay: -3.4s; }
+.doom-sky i:nth-child(3) { left: 124%; animation-delay: -6.1s; }
+.doom.near .doom-sky i { animation-duration: 5s; }
+.doom:is(.today, .late) .doom-sky i { background: linear-gradient(90deg, #fff, #e59c9b, var(--crimson), transparent); animation-duration: 2.6s; }
+.doom-dial { fill: var(--forest); stroke: #fff; stroke-width: 3; }
+.doom-zone { fill: var(--purple); opacity: 0.4; }
+.doom:is(.today, .late) .doom-zone { fill: var(--crimson); opacity: 1; }
+.doom-mark { stroke: #fff; stroke-width: 2; }
+.doom-hour, .doom-minute { transform-origin: 50px 54px; transition: transform 1s var(--ease); }
+.doom-hour { stroke: #fff; stroke-width: 5; }
+.doom-minute path { stroke: var(--purple); stroke-width: 3.5; transform-origin: 50px 54px; animation: doom-tick 1s steps(2, jump-none) infinite; }
+.doom:is(.today, .late) .doom-minute path { stroke: #e59c9b; }
+.doom-pin { fill: #fff; }
+.doom-crack, .doom-fire { display: none; }
+.doom-wave { stroke: var(--purple); stroke-width: 2; opacity: 0; transform-origin: 50px 54px; }
+.doom.near .doom-wave { animation: doom-wave 3s ease-out infinite; }
+.doom:is(.today, .late) .doom-wave { stroke: #e59c9b; animation: doom-wave 1.4s ease-out infinite; }
+.doom.today .doom-clock { transform-origin: 50px 54px; animation: doom-shake 2.4s infinite; }
+.doom.late :is(.doom-crack, .doom-fire) { display: block; }
+.doom.late .doom-clock { transform-origin: 50px 54px; animation: doom-shake 0.9s infinite; }
+.doom-crack { stroke: #e59c9b; stroke-width: 2.2; }
+.doom-fire path { fill: var(--crimson); transform-origin: 50px 62px; animation: doom-burn 0.8s var(--wait) ease-in-out infinite alternate; }
+.doom-fire path:nth-child(even) { fill: var(--purple); }
+.doom.small { position: fixed; z-index: 12; bottom: 16px; left: 12px; display: none; min-height: 0; margin: 0; padding: 0; border-radius: 50%; }
+.sidebar-collapsed .doom.small { display: block; }
+.doom.small svg { display: block; width: 58px; height: 58px; }
+.doom.small.aside { width: 26px; margin-left: -12px; border-radius: 0 14px 14px 0; }
+.doom.small.aside svg { margin-left: -34px; }
+@media (max-height: 560px) { .sidebar .doom { display: none; } }
+@keyframes doom-fall { 0% { opacity: 0; transform: rotate(-35deg) translateX(0); } 4% { opacity: 1; } 34% { opacity: 1; } 40%, 100% { opacity: 0; transform: rotate(-35deg) translateX(-250px); } }
+@keyframes doom-tick { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
+@keyframes doom-wave { from { opacity: 0.8; transform: scale(1); } to { opacity: 0; transform: scale(1.45); } }
+@keyframes doom-shake { 0%, 72%, 100% { transform: none; } 78%, 90% { transform: rotate(-3deg) translateX(-1px); } 84%, 96% { transform: rotate(3deg) translateX(1px); } }
+@keyframes doom-burn { from { transform: scale(0.94, 0.72); } to { transform: scale(1.04, 1.12); } }
+
+/* The watcher. Presses go through him. */
+.watcher { position: fixed; z-index: 11; bottom: -6px; width: 250px; pointer-events: none; animation: watcher-come 1.6s var(--ease) both; }
+.watcher.right { right: 110px; }
+.watcher.left { left: 270px; }
+.watcher.edge { right: -112px; bottom: 26%; rotate: -14deg; }
+.watcher.leaving { animation: watcher-go 1.1s ease-in both; }
+.watcher svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 10px 26px rgb(6 17 12 / 0.5)); }
+.watcher p { width: max-content; max-width: 210px; margin: 0 auto 8px; padding: 9px 15px; color: #fff; font-family: var(--serif); font-size: 15px; font-weight: 700; line-height: 1.35; font-feature-settings: "lnum"; background: var(--forest); border: 1.5px solid var(--green); border-radius: 18px 18px 18px 5px; animation: fade 0.6s 1.5s both; }
+.watcher.edge p { margin-left: -40px; rotate: 14deg; }
+.w-body { animation: w-breathe 4s ease-in-out infinite; }
+.w-head { transform: var(--look, none); transform-origin: 130px 110px; transition: transform 0.35s ease-out; }
+.w-eyes { transform: var(--look, none); animation: w-eyes 5s infinite; }
+.w-cape { transform-origin: 130px 105px; animation: w-cape 3.6s ease-in-out infinite alternate; }
+.w-cape.right { animation-duration: 3s; animation-direction: alternate-reverse; }
+.w-fog { animation: w-fog 6s ease-in-out infinite alternate; }
+.w-fog.b { animation-duration: 4.4s; animation-direction: alternate-reverse; }
+.w-fog.c { animation-duration: 5.2s; }
+@keyframes watcher-come { from { opacity: 0; transform: translateY(75%); filter: blur(9px); } 45% { filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes watcher-go { to { opacity: 0; transform: translateY(16%) scale(1.09); filter: blur(12px); } }
+@keyframes w-breathe { 50% { transform: translateY(-1.5px); } }
+@keyframes w-cape { from { transform: skewX(-2.5deg); } to { transform: skewX(4deg) scaleX(1.05); } }
+@keyframes w-eyes { 0%, 90%, 100% { opacity: 1; } 94% { opacity: 0.1; } 97% { opacity: 1; } 98.5% { opacity: 0.4; } }
+@keyframes w-fog { from { transform: translateX(-12px); } to { transform: translateX(14px); } }
+
 /* Opi, the helper */
 .helper { position: fixed; z-index: 12; right: 20px; bottom: 16px; display: grid; justify-items: end; gap: 10px; pointer-events: none; }
 .helper > * { pointer-events: auto; }
@@ -1127,6 +1228,10 @@ details[open] > summary { margin-bottom: 10px; }
     transition: transform 0.2s var(--ease), visibility 0.2s;
   }
   .menu-open .sidebar { visibility: visible; transform: none; }
+  .doom.small { display: block; }
+  .watcher { width: 184px; }
+  .watcher:is(.right, .left) { right: 84px; left: auto; }
+  .watcher.edge { right: -78px; }
   html:has(.menu-open) { overflow: hidden; }
   .sidebar-nav-item, .sidebar-project { min-height: 44px; }
   .sidebar-scroll { flex: none; overflow: visible; }
@@ -1285,6 +1390,8 @@ details[open] > summary { margin-bottom: 10px; }
   .article { padding: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .m-party { display: none; }
-  *, ::before, ::after { animation: none !important; transition: none !important; }
+  :root:not([data-motion="on"]) .m-party { display: none; }
+  :root:not([data-motion="on"]) * { animation: none !important; transition: none !important; }
+  :root:not([data-motion="on"]) *::before, :root:not([data-motion="on"]) *::after { animation: none !important; transition: none !important; }
+  :root:not([data-motion="on"]) .app-shell .watcher { animation: fade 1.2s both !important; }
 }

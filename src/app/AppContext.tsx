@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { Who } from "../services/workspace";
 import type { Nudge } from "./nudge";
-import type { Client, Day, Member, Project, Section, Space, Task, Template } from "./types";
+import type { Client, Day, Member, Project, Reminder, Section, Space, Task, Template } from "./types";
 import type { SessionData } from "./useSession";
 
 export type Dialog =
@@ -17,7 +17,7 @@ export type Dialog =
   | { kind: "stages"; project: Project }
   | { kind: "fields"; projectId: string }
   | { kind: "space"; space?: Space }
-  | { kind: "reminder"; taskId?: string; text?: string }
+  | { kind: "reminder"; taskId?: string; text?: string; reminder?: Reminder }
   | { kind: "task"; projectId: string | null | undefined; parentId?: string; dueDate?: string; title?: string; employeeIds?: string[] }; // null = private, undefined = ask for the project
 
 export type AppValue = SessionData & {

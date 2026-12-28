@@ -1,9 +1,10 @@
 import { Plus, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { clearNotices, deleteItem, markAllRead, markRead, savePrefs } from "../services/workspace";
+import { clearNotices, markAllRead, markRead, savePrefs } from "../services/workspace";
 import { useApp } from "./AppContext";
 import { MyDay, QuickTask, TeamDay } from "./Day";
 import { NudgeRow } from "./Helper";
+import { ReminderList } from "./Reminders";
 import { type Page, routeHash } from "./route";
 import { type TaskGroup, TaskTable } from "./TaskTable";
 import type { Project, Task } from "./types";
@@ -244,7 +245,7 @@ export function MyTasks() {
 }
 
 export function Inbox() {
-  const { user, who, tasks, notices, reminders, lookup, nameOf, open, openTask, run } = useApp();
+  const { user, who, tasks, notices, lookup, nameOf, open, openTask, run } = useApp();
   const unread = notices.filter((notice) => !notice.read);
   const due = sortByDueDate(tasks.filter((task) => task.employeeIds.includes(user.id) && task.status !== "completed" && task.dueDate && task.dueDate <= today()));
   return (
@@ -265,30 +266,7 @@ export function Inbox() {
           </button>
         )}
       </PageHead>
-      {reminders.length > 0 && (
-        <section className="card">
-          <h3>Reminders</h3>
-          <ul className="subtasks">
-            {[...reminders].sort((a, b) => a.at - b.at).map((reminder) => (
-              <li key={reminder.id}>
-                <span className={reminder.at <= Date.now() ? "overdue" : ""}>
-                  {reminder.taskId ? (
-                    <button className="link-button" type="button" onClick={() => openTask(reminder.taskId)}>
-                      {reminder.text}
-                    </button>
-                  ) : (
-                    reminder.text
-                  )}{" "}
-                  <small>{new Date(reminder.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</small>
-                </span>
-                <button className="link-button" type="button" onClick={() => run(deleteItem(who, "reminders", reminder.id), "Reminder done.")}>
-                  Done
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <ReminderList />
       {due.length > 0 && (
         <section className="card">
           <TaskTable showProject groups={[{ id: "due", name: "Due today or overdue", tasks: due }]} />

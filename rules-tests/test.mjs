@@ -342,6 +342,10 @@ await deny("worker changes a shared view of the boss", () => edit(sub(emp, "view
 
 const note = (by, extra = {}) => ({ text: "Call", at: 5, taskId: "", by, createdAt: 1, updatedAt: serverTimestamp(), ...extra });
 await allow("own reminder", () => setDoc(sub(emp, "reminders", "r1"), note("emp")));
+await allow("repeating reminder, snoozed", () => setDoc(sub(emp, "reminders", "r1"), note("emp", { repeat: "weekly", base: 4 })));
+await deny("made-up repeat", () => setDoc(sub(emp, "reminders", "r1"), note("emp", { repeat: "hourly" })));
+await allow("sounds off", () => setDoc(sub(emp, "prefs", "emp"), { sounds: false, watcher: false }, { merge: true }));
+await deny("sounds as text", () => setDoc(sub(emp, "prefs", "emp"), { sounds: "x" }, { merge: true }));
 await deny("reminder for someone else", () => setDoc(sub(emp, "reminders", "r2"), note("boss")));
 await deny("boss reads a worker's reminder", () => getDoc(sub(boss, "reminders", "r1")));
 await allow("own reminders", () => list(emp, "reminders", where("by", "==", "emp")));
