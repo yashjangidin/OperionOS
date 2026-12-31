@@ -484,22 +484,39 @@ const myNotices = async (who: Who, ...filters: QueryConstraint[]) =>
 export const markAllRead = async (who: Who) => commitAll((await myNotices(who, where("read", "==", false))).map((ref) => (batch) => batch.update(ref, { read: true })));
 export const clearNotices = async (who: Who) => deleteAll(await myNotices(who));
 
-const EXTRA = ["spaces", "fields", "automations", "goals", "dashboards", "forms", "whiteboards"] as const;
-// Everything the owner can see, for their own backup. Private tasks of other people are not included.
-export async function exportAll(who: Who, people: Member[]) {
-  const all = async (...path: string[]) => (await getDocs(list(who.ws, ...path))).docs.map((item) => ({ ...read<Record<string, unknown>>(item), id: item.id }));
-  const tasks = (await getDocs(query(list(who.ws, "tasks"), where("isPrivate", "==", false)))).docs.map((item) => ({ ...read<Omit<Task, "id">>(item), id: item.id }));
-  const [workspace, projects, clients, templates, articles, time, ...rest] = await Promise.all([
-    getDoc(workspaceRef(who.ws)).then((item) => read<Workspace>(item)),
-    all("projects"),
-    all("clients"),
-    all("templates"),
-    all("articles"),
-    all("time"),
-    ...EXTRA.map((kind) => all(kind)),
+const SHARED = ["projects", "clients", "templates", "articles", "time", "days", "spaces", "fields", "automations", "goals", "dashboards", "forms", "whiteboards", "audit"];
+// Everything the owner can see, for their own backup: { path: document }, which tools/restore.mjs can put back.
+// Private tasks, private chats and reminders of other people are not included; the rules do not even let the owner read them.
+// shortcut: all of it is in memory at once; write it in parts when a company has more than about 300 MB.
+export async function exportAll(who: Who, onStep: (done: number, of: number) => void) {
+  const docs: Record<string, unknown> = {};
+  const add = async (from: Query) => (await getDocs(from)).docs.map((item) => ((docs[item.ref.path] = item.data()), item.ref));
+  const some = (kind: string, field: string, is: "==" | "array-contains", value: unknown) => add(query(list(who.ws, kind), where(field, is, value)));
+  const workspace = await getDoc(workspaceRef(who.ws));
+  docs[workspace.ref.path] = workspace.data();
+  const prefs = await getDoc(doc(list(who.ws, "prefs"), who.id));
+  if (prefs.exists()) docs[prefs.ref.path] = prefs.data();
+  const [projects] = await Promise.all([
+    ...SHARED.map((kind) => add(list(who.ws, kind))),
+    add(query(collection(db!, "operionUserProfiles"), where("workspaceId", "==", who.ws))),
+    some("views", "shared", "==", true),
+    some("views", "by", "==", who.id),
+    some("reminders", "by", "==", who.id),
   ]);
+  const tasks = await some("tasks", "isPrivate", "==", false);
+  tasks.push(...(await add(query(list(who.ws, "tasks"), where("isPrivate", "==", true), where("createdBy", "==", who.id)))));
+  const chats = new Map([...(await some("channels", "open", "==", true)), ...(await some("channels", "memberIds", "array-contains", who.id))].map((ref) => [ref.path, ref]));
+  const inside = [
+    ...projects.map((ref) => collection(ref, "files")),
+    ...tasks.flatMap((ref) => [collection(ref, "feed"), collection(ref, "files")]),
+    ...[...chats.values()].flatMap((ref) => [collection(ref, "messages"), collection(ref, "files")]),
+  ];
+  for (let start = 0; start < inside.length; start += 20) {
+    onStep(start, inside.length);
+    await Promise.all(inside.slice(start, start + 20).map(add));
+  }
   await commitAll([(batch) => addAudit(batch, who, "Exported all data")]);
-  return { exportedAt: new Date().toISOString(), workspace, people, projects, tasks, clients, templates, articles, time, ...Object.fromEntries(EXTRA.map((kind, index) => [kind, rest[index]])) };
+  return { exportedAt: new Date().toISOString(), docs };
 }
 
 const deleteAll = (refs: DocumentReference[]) => commitAll(refs.map((ref) => (batch) => batch.delete(ref)));

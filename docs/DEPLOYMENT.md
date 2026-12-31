@@ -29,4 +29,15 @@ Before every later release: `npm run check`, then push to `main`.
 
 ## Backup
 
-Settings, Export gives the owner one JSON file with the company's data. Do it weekly and keep it off this computer. Firebase's own scheduled backups need the paid plan. Private tasks, comments, task history and uploaded files are not in it.
+Settings, Backup gives the owner one JSON file: people, clients, projects, tasks with comments, history and files, time, docs, goals and the owner's own private tasks and chats. Do it weekly and keep it off this computer. Firebase's own scheduled backups need the paid plan.
+
+Not in it: other people's private tasks, private chats, reminders and personal settings (the rules hide them from the owner), notifications, running timers, and logins. Logins live in Firebase Authentication.
+
+Putting it back:
+
+```
+node tools/restore.mjs FILE            # only shows what is missing
+node tools/restore.mjs FILE --write    # puts the missing entries back
+```
+
+It needs `OPERION_TOKEN`, like the other tools. It never overwrites an entry that exists, so newer work stays. Read the list of people it prints first: a person you removed on purpose would get access again. Practise with `--emulator`.

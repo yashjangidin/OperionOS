@@ -48,6 +48,11 @@ export function connect(project, host, token) {
       updateMask: { fieldPaths: [...Object.keys(data), ...remove] },
       currentDocument: { updateTime },
     }),
+    // Which of these paths have no document, up to 300 at once.
+    async missing(paths) {
+      const answers = await call("POST", ":batchGet", { documents: paths.map((path) => `${root}/${path}`), mask: { fieldPaths: ["none"] } });
+      return answers.filter((answer) => answer.missing).map((answer) => answer.missing.slice(root.length + 1));
+    },
     // All or nothing, up to 500 writes.
     commit: (writes) => call("POST", ":commit", { writes }),
   };

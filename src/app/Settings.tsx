@@ -185,19 +185,24 @@ function Company() {
 }
 
 function Export() {
-  const { who, people } = useApp();
+  const { who } = useApp();
+  const [step, setStep] = useState("");
   const { busy, error, onSubmit } = useSubmit(async () => {
-    download(`operionos-${today()}.json`, "application/json", JSON.stringify(await exportAll(who, people), null, 2));
-  }, "Could not make the copy.");
+    setStep("");
+    const backup = await exportAll(who, (done, of) => setStep(`${Math.round((done / of) * 100)}%`));
+    download(`operionos-backup-${today()}.json`, "application/json", JSON.stringify(backup, null, 1));
+    setStep(`Done: ${Object.keys(backup.docs).length} entries saved. Keep the file somewhere else than on this computer.`);
+  }, "Could not make the backup. Nothing was saved, try again.");
   return (
     <section className="card">
-      <h3>Copy of your data</h3>
+      <h3>Backup</h3>
       <form className="stack" onSubmit={onSubmit}>
-        <p className="muted">People, clients, projects, tasks, time, templates and articles in one file. Comments, uploaded files and private tasks are not in it.</p>
+        <p className="muted">Everything you can see, in one file: people, clients, projects, tasks with comments, history and files, time, docs, goals and your chats. Other people's private tasks and chats are not in it, and no passwords. Do it once a week.</p>
         {error}
         <button className="secondary-button" type="submit" disabled={busy}>
-          {busy ? "Collecting..." : "Download"}
+          {busy ? `Collecting... ${step}` : "Download the backup"}
         </button>
+        {!busy && !error && step && <p role="status">{step}</p>}
       </form>
     </section>
   );
